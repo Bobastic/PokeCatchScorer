@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
 from itertools import combinations
-from math import inf, isinf
+from math import exp, inf, isinf, log
 from statistics import median
 
 
@@ -101,13 +101,13 @@ class BossScores:
 
 @dataclass(frozen=True)
 class PoolScores:
-    offense: float  # 1 / mean rounds to KO (status included); 0 if any opponent is immune.
-    defense: float  # HP / mean incoming pressure, not hits survived.
+    offense: float  # 1 / geometric mean rounds to KO (status included).
+    defense: float  # HP / geometric mean incoming hit, not hits survived.
     opponents: int
     speed: float | None = None  # Fraction outsped, with ties worth 0.5.
     # Formula parts, for display.
-    rounds: float = 0.0  # Mean rounds to KO.
-    incoming: float = 0.0  # Mean best-hit damage taken.
+    rounds: float = 0.0  # Geometric mean rounds to KO.
+    incoming: float = 0.0  # Geometric mean best-hit damage taken.
     slowest: tuple = ()  # Top 3 (opponent, rounds to KO).
     hardest: tuple = ()  # Top 3 (opponent, damage taken).
 
@@ -365,16 +365,18 @@ def _pool_scores(candidate: Pokemon, opponents: list[Pokemon], *,
     if not opponents:
         raise ValueError("Cannot score an empty opponent pool")
     weights = weights or [1 / len(opponents)] * len(opponents)
-    # Offense = 1 / expected rounds to KO, so tanky opponents and bad matchups weigh by fight length.
+    # Geometric means, so a x2 matchup and a x0.5 one cancel out like on the type chart (an
+    # arithmetic mean lets the bad one dominate, favouring all-neutral types such as Normal).
     each_rounds, each_damage = [], []
     for w, o in zip(weights, opponents):
         hit = MEAN_ROLL * best_damage(candidate, o, defender_candidate=False) / battle_hp(o)
         _, rates = status_rates(candidate, o, _best_move(candidate, o, defender_candidate=False))
         each_rounds.append(rounds_to_ko(hit, rates))
         each_damage.append(best_damage(o, candidate, attacker_candidate=False))
-    rounds = sum(w * r for w, r in zip(weights, each_rounds))
+    geomean = lambda values: exp(sum(w * log(v) for w, v in zip(weights, values)))
+    rounds = geomean(min(r, MAX_ROUNDS) for r in each_rounds)  # Can't hurt it: the game's round limit.
     offense = 1 / rounds
-    incoming = sum(w * d for w, d in zip(weights, each_damage))
+    incoming = geomean(max(d, 1) for d in each_damage)  # Immune to it: a minimal 1-damage hit.
     top3 = lambda values: tuple((opponents[i], values[i]) for i in sorted(
         range(len(opponents)), key=lambda i: values[i], reverse=True)[:3])
     own_stats = candidate.combat_stats()
@@ -479,6 +481,8 @@ def normalize_scores(scores: list[BossScores | PoolScores]) -> list[Grades]:
         return []
     offense = _normalize([score.offense for score in scores])
     defense = _normalize([score.defense for score in scores])
-    return [Grades(offense[i], defense[i],
-                   score.speed * 100 if isinstance(score, PoolScores) and score.speed is not None else None)
-            for i, score in enumerate(scores)]
+    if getattr(scores[0], "speed", None) is None:
+        return [Grades(o, d) for o, d in zip(offense, defense)]
+    # Graded like the others, so speed weighs as much as offense or defense in a mean.
+    speed = _normalize([score.speed for score in scores])
+    return [Grades(o, d, s) for o, d, s in zip(offense, defense, speed)]

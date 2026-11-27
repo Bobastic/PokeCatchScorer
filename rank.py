@@ -54,7 +54,7 @@ def main() -> None:
     status = {p.id: getattr(s, "status_moves", ()) for p, s in zip(roster, scores)}
     shown = data.filter_pokemon(rarity=args.rarity, pokemon_type=args.type)
     key = {"offense": lambda g: g.offense, "defense": lambda g: g.defense,
-           "sum": lambda g: g.offense + g.defense, "speed": lambda g: g.speed or 0}[args.sort]
+           "sum": lambda g: g.offense + g.defense + (g.speed or 0), "speed": lambda g: g.speed or 0}[args.sort]
     shown = sorted(shown, key=lambda p: key(grades[p.id]), reverse=True)[:args.top]
     print(f"{title} | {args.rarity or 'any rarity'}, {args.type or 'any type'}, by {args.sort}")
     for p in shown:

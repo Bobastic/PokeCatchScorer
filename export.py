@@ -21,8 +21,8 @@ def sig(x: float) -> float:
 
 
 def grades(scores):
-    out = {"o": [], "d": [], "med": [sig(sc.roster_median([s.offense for s in scores])),
-                                     sig(sc.roster_median([s.defense for s in scores]))]}
+    out = {"o": [], "d": [], "med": [sig(sc.roster_median([getattr(s, k) for s in scores]))
+                                     for k in ("offense", "defense", "speed") if getattr(scores[0], k, None) is not None]}
     for g in sc.normalize_scores(scores):
         out["o"].append(round(g.offense, 1))
         out["d"].append(round(g.defense, 1))
@@ -37,7 +37,8 @@ def main() -> None:
     roster = list(data.pokemon)
     index = {p.id: i for i, p in enumerate(roster)}
     moves = {}  # Move name -> index, to keep the file small.
-    kinds = {m.name: m.status for p in roster for m in p.moves if m.category == "status"}
+    zone = [m for info in data.boss_info.values() for m in (info.counter, info.burst) if m]
+    known = {m.name: m for m in [*zone, *(m for p in roster for m in p.moves)]}  # Every move a name can refer to.
     mv = lambda name: moves.setdefault(name, len(moves)) if name else -1
     # Display-only fields the scorer doesn't need.
     raw = {r["id"]: r for r in json.loads((ROOT / "data" / "pokemon.json").read_text(encoding="utf-8"))}
@@ -58,11 +59,11 @@ def main() -> None:
                               round(s.counter_damage), mv(s.burst_move), round(s.burst_damage), sig(s.defense), sig(s.dot), sig(s.para), sig(s.lock), sig(s.confused)]
                              for s in scores]})
 
-    # Pools: [mean rounds to KO, mean damage taken, slowest KOs, hardest hitters];
+    # Pools: [geometric mean rounds to KO, geometric mean damage taken, slowest KOs, hardest hitters, share outsped (tower)];
     # each top 3 is [[opponent index, value, guard?], ...].
     def pool(s):
         top = lambda pairs: [[index[o.id], sig(v), int(o.stats != roster[index[o.id]].stats)] for o, v in pairs]
-        return [sig(s.rounds), round(s.incoming), top(s.slowest), top(s.hardest)]
+        return [sig(s.rounds), round(s.incoming), top(s.slowest), top(s.hardest), sig(s.speed or 0)]
 
     biomes = []
     for biome_id, types in data.biomes.items():
@@ -84,10 +85,14 @@ def main() -> None:
               "burst": sc.BOSS_TEAM / sc.RAGE_HITS * sc.BURST_MULT, "guard": sc.GUARD_STAT_MULT,
               "block": sc.PARA_BLOCK, "self": sc.CONFUSION_SELF_HIT},
         "pokemon": [{"id": p.id, "name": p.name, "dex": raw[p.id]["dex"], "box": raw[p.id]["sprite_bounds"],
-                     "types": p.types, "rarity": p.rarity, "hp": round(p.combat_stats().hp), "shiny": p.shiny_eligible}
+                     "types": p.types, "rarity": p.rarity, "hp": round(p.combat_stats().hp), "shiny": p.shiny_eligible,
+                     "stats": [round(v) for v in vars(p.stats).values()],  # Level 100, before the shiny bonus.
+                     "mv": [mv(m.name) for m in p.moves]}  # Learn order.
                     for p in roster],
         "moves": list(moves),
-        "mstatus": [kinds.get(n) for n in moves],  # Status a move gives, for the row tags.
+        # Per move: [type, power, category, status, status chance, accuracy], for the popup and row tags.
+        "mdata": [[m.type, round(m.power), m.category, m.status, sig(m.status_chance), sig(m.accuracy)]
+                  for m in map(known.get, moves)],
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
         "bosses": bosses, "biomes": biomes, "tower": tower,
     }

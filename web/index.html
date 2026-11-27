@@ -74,6 +74,8 @@ section { margin-bottom: 10px; }
 .g { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .g i { display: block; height: 100%; border-radius: 3px; }
 .g.t i { background: var(--muted); } .g.o i { background: var(--bar-o); } .g.d i { background: var(--bar-d); } .g.s i { background: var(--bar-s); }
+.f-bosses i { background: var(--c4); } .f-biomes i { background: var(--c2); } .f-tower i { background: var(--c3); }
+[data-tab] { cursor: pointer; }
 .rd { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--rc); margin-right: 5px; vertical-align: 1px; }
 
 /* Popup bars. */
@@ -127,8 +129,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .dlg-head h2 { margin-bottom: 2px; }
 .dlg-head .x { margin-left: auto; align-self: flex-start; font-size: 20px; line-height: 1; color: var(--muted);
   background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+.profile { display: grid; grid-template-columns: 170px 1fr; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.profile .stats { margin: 0; align-self: start; }
+.profile .stats .g i { background: var(--muted); }
+.moves { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
+.mv { font-size: 11px; border-left: 3px solid var(--tc); background: var(--track); border-radius: 3px; padding: 1px 5px; cursor: help; }
+.mv b { font-size: 10px; color: var(--muted); }
+.gauges.stats { grid-template-columns: auto 1fr 26px; }
 .dlg-body { padding: 14px 16px; display: grid; gap: 18px; }
-.blk-head { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 10px; font-weight: 600; }
+.blk-head { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; font-weight: 600; }
 .formula { font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; margin: 8px 0 6px; }
 .parts { display: grid; grid-template-columns: auto auto 1fr; gap: 3px 12px; font-size: 13px; align-items: baseline; }
 .parts > b { font-variant-numeric: tabular-nums; text-align: right; }
@@ -161,12 +170,13 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
   <header class="top">
     <h1>PokeCatch Scorer</h1>
     <nav role="tablist">
+      <button role="tab" data-tab="overall">Overall</button>
       <button role="tab" data-tab="bosses">Bosses</button>
       <button role="tab" data-tab="biomes">Underground</button>
       <button role="tab" data-tab="tower">Tower</button>
     </nav>
     <span class="muted" id="built"></span>
-    <span class="muted info" title="Grades are 0–100 against every Pokémon in that fight (50 = roster median), so filters don't change them. Score = mean of offense and defense; overall = mean grade over every boss or biome. Sprites from the game's site.">?</span>
+    <span class="muted info" title="Grades are 0–100 against every Pokémon in that fight (50 = roster median), so filters don't change them. Score = mean of offense and defense (Tower: and speed); a tab's top = mean score over every boss or biome; Overall = mean of the Bosses, Underground and Tower scores. Sprites from the game's site.">?</span>
     <span class="lang" id="lang"><button data-v="fr" title="Français" aria-label="Français"><svg viewBox="0 0 3 2" width="21" height="14"><path fill="#002654" d="M0 0h1v2H0z"/><path fill="#fff" d="M1 0h1v2H1z"/><path fill="#ce1126" d="M2 0h1v2H2z"/></svg></button><button data-v="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" width="28" height="14"><clipPath id="uk-x"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath><path fill="#012169" d="M0 0h60v30H0z"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30m0-30L0 30" clip-path="url(#uk-x)" stroke="#c8102e" stroke-width="4"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg></button></span>
   </header>
   <div class="filters">
@@ -234,11 +244,16 @@ const TABS = {
     head: b => `<div class="nm" style="align-items: center"><h3>${esc(b.name)}</h3><div class="chips">${chips(b.types)}</div></div>`,
     tip: b => `${b.name} · ${b.opponents} wild opponents · ${b.guards.length} guards`,
   },
-  tower: { list: [], overall: D.tower, title: `Top ${TOWER}`, sub: `${D.tower.opponents} possible opponents, weighted by theme frequency` },
+  tower: { list: [], overall: D.tower, title: `Top ${TOWER}`, top: TOWER, fixed: true, sub: `${D.tower.opponents} possible opponents, weighted by how often each one shows up · every 10th floor is a miniboss, one of the 8 strongest of the floor's types`,
+    subTip: "Each floor's theme is a random pair of types, and its opponents are drawn from every Pokémon of either type. " +
+      "So a Pokémon whose type few others share shows up more often than one in a crowded type (a Fairy more than a Water). " +
+      "Every 10th floor is a miniboss instead: one of the 8 Pokémon with the highest base-stat total among the theme's types, so strong Pokémon show up more too." },
+  overall: { list: [], title: "Overall ranking", top: TOWER, fixed: true, sub: "mean of the Bosses, Underground and Tower scores" },
 };
+const FIELDS = { bosses: "Bosses", biomes: "Underground", tower: "Tower" }, FIELD_SHORT = { bosses: "BOSS", biomes: "UNDER", tower: "TOWER" };
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
-const state = { tab: "bosses", region: REGIONS[0][0], page: 0, rarity: [], types: [], n: TOP, lang: "fr" };
+const state = { tab: "overall", region: REGIONS[0][0], page: 0, rarity: [], types: [], n: TOP, lang: "fr" };
 try { if (localStorage.getItem("lang") === "en") state.lang = "en"; } catch {}
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -255,9 +270,12 @@ function writeHash() {
   history.replaceState(null, "", "#" + h.toString().replace(/%2C/g, ","));
 }
 
-const value = (m, i) => (m.o[i] + m.d[i]) / 2;  // Score.
+const value = (m, i) => m.s ? (m.o[i] + m.d[i] + m.s[i]) / 3 : (m.o[i] + m.d[i]) / 2;  // Score (tower: speed too).
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const SHORT = { o: "OFF", d: "DEF", s: "SPD" };
+// Card score per tab; Overall's is the mean of the three fields'.
+for (const f in FIELDS) TABS[f].score = mons.map((_, i) => value(TABS[f].overall, i));
+TABS.overall.score = mons.map((_, i) => Object.keys(FIELDS).reduce((a, f) => a + TABS[f].score[i], 0) / 3);
 // The game's status tags and colors.
 const STATUS = { burn: ["BRÛ", "#f0703a", "BRN"], paralysis: ["PAR", "#e8c41c", "PAR"], poison: ["PSN", "#b65ad6", "PSN"],
   sleep: ["SOM", "#9aa3b5", "SLP"], freeze: ["GEL", "#6ad0f0", "FRZ"], confusion: ["CNF", "#ff8fd0", "CNF"] };
@@ -266,7 +284,9 @@ const rc = p => `style="--rc:var(--r-${p.rarity})"`;
 function render() {
   const tab = TABS[state.tab], bosses = state.tab === "bosses";
   const all = tab.overall;
-  const gauges = Object.keys(SHORT).filter(k => all[k]);
+  // [label, bar class, values] per gauge.
+  const gauges = all ? Object.keys(SHORT).filter(k => all[k]).map(k => [SHORT[k], k, all[k]])
+    : Object.entries(FIELDS).map(([f]) => [FIELD_SHORT[f], "f-" + f, TABS[f].score]);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
   $("regions").hidden = !bosses;
   $("regions").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.region));
@@ -278,24 +298,26 @@ function render() {
     && (!state.types.length || mons[i].types.some(t => state.types.includes(t))));
 
   // Overall top: portrait cards with a gauge per grade.
-  const shown = rank(all, ids);
+  const shown = ids.slice().sort((a, b) => tab.score[b] - tab.score[a]);
   $("overall-title").textContent = tab.title;
   $("overall-sub").textContent = tab.sub;
-  const n = state.tab === "tower" ? TOWER : state.n;
+  $("overall-sub").title = tab.subTip || "";
+  $("overall-sub").style.cursor = tab.subTip ? "help" : "";
+  const n = state.n;
   $("rows").innerHTML = shown.slice(0, n).map((i, r) => {
     const p = mons[i];
-    return `<div class="pc" data-i="${i}" data-r="${p.rarity}" ${rc(p)} title="${RARITIES[p.rarity]}"><span class="rk">${r + 1}</span><span class="sc" title="Score">${Math.round((all.o[i] + all.d[i]) / 2)}</span>${sprite(p, 48)}` +
+    return `<div class="pc" data-i="${i}" data-r="${p.rarity}" ${rc(p)} title="${RARITIES[p.rarity]}"><span class="rk">${r + 1}</span><span class="sc" title="Score">${Math.round(tab.score[i])}</span>${sprite(p, 48)}` +
       `<span class="name">${esc(p.name)}</span><span class="chips">${chips(p.types)}</span><div class="gauges">` +
-      gauges.map(k => {
-        const v = all[k][i];
-        return `<span class="l">${SHORT[k]}</span><div class="g ${k}"><i style="width:${v}%"></i></div><b>${Math.round(v)}</b>`;
+      gauges.map(([l, k, vs]) => {
+        const v = vs[i];
+        return `<span class="l">${l}</span><div class="g ${k}"><i style="width:${v}%"></i></div><b>${Math.round(v)}</b>`;
       }).join("") + `</div></div>`;
   }).join("") || `<div class="empty">No Pokémon match these filters.</div>`;
-  $("more").hidden = shown.length <= n || state.tab === "tower";
+  $("more").hidden = shown.length <= n || tab.fixed;
   const add = Math.min(STEP, shown.length - state.n);
   $("more").textContent = `+${add}`;
   $("more").title = `Show ${add} more`;
-  $("less").hidden = n <= STEP || state.tab === "tower";
+  $("less").hidden = n <= STEP || tab.fixed;
 
   // Per-boss / per-biome top 10s.
   $("detail-sec").hidden = !tab.list.length;
@@ -310,7 +332,7 @@ function render() {
     rank(m, ids).slice(0, TOP).map((i, r) => {
       const p = mons[i], sts = bosses ? m.x[i][2] : [], move = sts.map(j => D.moves[j]).join(" +");
       return `<li data-i="${i}" ${rc(p)} title="#${r + 1} ${esc(p.name)} · Offense ${m.o[i].toFixed(1)} · Defense ${m.d[i].toFixed(1)}${move ? " · +" + esc(move) : ""}">${sprite(p, 24)}` +
-        `<span class="who"><span class="name">${esc(p.name)}${sts.map(j => { const [fr, c, en] = STATUS[D.mstatus[j]]; return `<span class="st" style="--sc:${c}" title="${esc(D.moves[j])}">${state.lang === "en" ? en : fr}</span>`; }).join("")}</span><span class="pill">${value(m, i).toFixed(1)}</span></span></li>`;
+        `<span class="who"><span class="name">${esc(p.name)}${sts.map(j => { const [fr, c, en] = STATUS[D.mdata[j][3]]; return `<span class="st" style="--sc:${c}" title="${esc(D.moves[j])}">${state.lang === "en" ? en : fr}</span>`; }).join("")}</span><span class="pill">${value(m, i).toFixed(1)}</span></span></li>`;
     }).join("") + `</ol></article>`).join("") : "";
   writeHash();
 }
@@ -321,7 +343,7 @@ $("regions").innerHTML = REGIONS.map(([k]) => `<button class="tag" data-v="${k}"
 $("rarity").innerHTML = Object.entries(RARITIES).map(([k, v]) => `<button class="tag" data-v="${k}" style="--c:var(--r-${k})">${v}</button>`).join("");
 $("types").innerHTML = Object.entries(TYPES).map(([k, [fr, c]]) => `<button class="tag" data-v="${k}" style="--c:${c}">${fr}</button>`).join("");
 const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
-const set = patch => { Object.assign(state, { n: TOP }, patch); render(); };
+const set = patch => { Object.assign(state, patch); state.n = TABS[state.tab].top || TOP; render(); };
 document.querySelector("nav").onclick = e => e.target.dataset.tab && set({ tab: e.target.dataset.tab, page: 0 });
 $("regions").onclick = e => e.target.dataset.v && set({ region: e.target.dataset.v, page: 0 });
 $("rarity").onclick = e => e.target.dataset.v && set({ rarity: toggle(state.rarity, e.target.dataset.v) });
@@ -385,14 +407,24 @@ function bossBody(m, i) {
 function poolBody(m, i, ctx, where) {
   const [rounds, dmg, slow, hard] = m.x[i];
   const offense = block("Offense", `How fast it knocks out the opponents ${where}, on average.`, "o", m.o[i], `x = 1 / ${tok(0, "rounds")}`,
-    [[0, "rounds", dec(rounds), "mean rounds to KO, status included"]], dec(1 / rounds), dec(m.med[0]),
+    [[0, "rounds", dec(rounds), "typical rounds to KO (geometric mean over opponents), status included"]], dec(1 / rounds), dec(m.med[0]),
     opponents("Slowest KOs", slow, "rounds"));
   const defense = block("Defense", `How well it holds up: its HP against the average hit it takes ${where}.`, "d", m.d[i], `x = ${tok(0, "HP")} / ${tok(1, "damage")}`,
     [[0, "HP", num(mons[i].hp), mons[i].shiny ? "shiny ×1.1" : ""],
-     [1, "damage", num(dmg), "mean best hit taken"]], dec(mons[i].hp / dmg), dec(m.med[1]),
+     [1, "damage", num(dmg), "typical best hit taken (geometric mean over opponents)"]], dec(mons[i].hp / dmg), dec(m.med[1]),
     opponents("Hardest hitters", hard, "dmg"));
-  const speed = m.s ? block("Speed", "Moving first means hitting before being hit.", "s", m.s[i], "", [[2, "faster", pct(m.s[i] / 100), "than opponents (ties ½)"]]) : "";
+  const speed = m.s ? block("Speed", "Fights are 1v1 in Speed order: moving first means hitting before being hit.", "s", m.s[i],
+    `x = ${tok(2, "faster")}`, [[2, "faster", pct(m.x[i][4]), "of opponents it outspeeds (ties ½)"]], pct(m.x[i][4]), pct(m.med[2])) : "";
   return { ctx, body: offense + defense + speed };
+}
+
+// Overall tab: the three field scores; each opens that tab's breakdown.
+function fieldsBody(i) {
+  return {
+    ctx: "Score = mean of the three fields",
+    body: Object.entries(FIELDS).map(([f, l]) => `<div data-tab="${f}"><div class="blk-head">${l}${gbar("f-" + f, TABS[f].score[i])}</div>` +
+      `<p class="desc">${TABS[f].sub[0].toUpperCase() + TABS[f].sub.slice(1)}.</p></div>`).join("") + `<div class="vs">Click one for its breakdown.</div>`,
+  };
 }
 
 function overallBody(tab, i) {
@@ -414,17 +446,31 @@ function overallBody(tab, i) {
   };
 }
 
+// The Pokémon itself: level-100 stats and its moves in learn order.
+const STAT_NAMES = ["HP", "ATK", "DEF", "SPA", "SPD", "SPE"], STAT_MAX = Math.max(...mons.flatMap(p => p.stats));
+function profile(p) {
+  const stats = p.stats.map((v, k) => `<span class="l">${STAT_NAMES[k]}</span><div class="g"><i style="width:${100 * v / STAT_MAX}%"></i></div><b>${v}</b>`).join("");
+  const moves = p.mv.map(j => {
+    const [type, power, cat, st, chance, acc] = D.mdata[j], tag = st && STATUS[st];
+    const tip = `${TYPES[type][0]} · ${cat}` + (power ? ` · ${power} power` : "") + ` · ${Math.round(acc * 100)}% accuracy` + (st ? ` · ${st} ${Math.round(chance * 100)}%` : "");
+    return `<span class="mv" style="--tc:${TYPES[type][1]}" title="${esc(tip)}">${esc(D.moves[j])}` +
+      (power ? ` <b>${power}</b>` : "") + (tag && !power ? ` <b style="color:${tag[1]}">${state.lang === "en" ? tag[2] : tag[0]}</b>` : "") + `</span>`;
+  }).join("");
+  return `<div class="profile"><div class="gauges stats">${stats}</div><div class="moves">${moves}</div></div>`;
+}
+
 // mi: index in the tab's list (a boss or biome), or null for the overall ranking.
 function openDetail(i, mi) {
   const tab = TABS[state.tab], p = mons[i];
-  const d = state.tab === "tower" ? poolBody(D.tower, i, `Battle Tower · ${D.tower.opponents} opponents, weighted by theme`, "in the tower")
+  const d = state.tab === "tower" ? poolBody(D.tower, i, `Battle Tower · ${D.tower.opponents} opponents, weighted by how often each shows up`, "in the tower")
+    : state.tab === "overall" ? fieldsBody(i)
     : mi == null ? overallBody(tab, i)
     : state.tab === "bosses" ? bossBody(tab.list[mi], i)
     : poolBody(tab.list[mi], i, `Underground · ${esc(tab.list[mi].name)} · guards 1 fight in 11`, "in this biome");
   const back = mi != null && state.tab !== "tower";
   $("dlg").innerHTML = `<div class="dlg-head">${sprite(p, 56)}<div><h2>${esc(p.name)} ${chips(p.types)}</h2>` +
     `<div class="muted">${back ? `<button class="back" data-back>← overall</button> · ` : ""}${d.ctx}</div></div>` +
-    `<button class="x" aria-label="Close" data-close>×</button></div><div class="dlg-body">${d.body}</div>` +
+    `<button class="x" aria-label="Close" data-close>×</button></div>${profile(p)}<div class="dlg-body">${d.body}</div>` +
     `<div class="dlg-foot">Each grade compares x with all ${mons.length} Pokémon in the same fight: grade = 100 × x / (x + median), so 50 is the median Pokémon, 67 is twice as good and 33 half as good.</div>`;
   $("dlg").dataset.i = i;
   if (!$("dlg").open) $("dlg").showModal();
@@ -438,6 +484,8 @@ $("dlg").onclick = e => {
   const dlg = $("dlg");
   if (e.target === dlg || e.target.closest("[data-close]")) return dlg.close();
   if (e.target.closest("[data-back]")) return openDetail(+dlg.dataset.i, null);
+  const f = e.target.closest("[data-tab]");
+  if (f) { set({ tab: f.dataset.tab, page: 0 }); return openDetail(+dlg.dataset.i, null); }
   const m = e.target.closest(".mini [data-m]");
   if (m) openDetail(+dlg.dataset.i, +m.dataset.m);
 };
@@ -465,6 +513,7 @@ $("lang").onclick = e => {
 };
 
 readHash();
+state.n = TABS[state.tab].top || TOP;
 applyLang();
 render();
 </script>

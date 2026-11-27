@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 
 from data_loader import level_100_stats, load_data
-from scorer import (DOT, MEAN_ROLL, BossInfo, battle_hp, Move, Pokemon, Stats, best_damage, boss_scores, damage, default_counter,
+from scorer import (DOT, MAX_ROUNDS, MEAN_ROLL, BossInfo, battle_hp, Move, Pokemon, Stats, best_damage, boss_scores, damage, default_counter,
                     effectiveness, eligible_underground, normalize_scores,
                     rounds_to_ko, status_rates, tower_pool, tower_scores, underground_scores)
-from math import inf
+from math import inf, sqrt
 
 
 def pokemon(name: str, types: tuple[str, ...], moves: tuple[Move, ...], *,
@@ -200,12 +200,12 @@ class ScoringTests(unittest.TestCase):
         score = underground_scores(candidate, ("Fire", "Rock"), roster)
         self.assertEqual(score.opponents, 2)
         self.assertIsNone(score.speed)
-        self.assertAlmostEqual(score.offense, 1 / (
-            (hits_to_ko(candidate, dual) + hits_to_ko(candidate, solo)) / 2))
+        self.assertAlmostEqual(score.offense, 1 / sqrt(
+            hits_to_ko(candidate, dual) * hits_to_ko(candidate, solo)))  # Geometric mean.
         flyer = pokemon("Flyer", ("Flying",), (FLYING,))  # Immune to the only move.
-        self.assertEqual(underground_scores(candidate, ("Flying",), [flyer]).offense, 0)
-        mean_incoming = sum(best_damage(other, candidate, attacker_candidate=False)
-                            for other in (dual, solo)) / 2
+        self.assertAlmostEqual(underground_scores(candidate, ("Flying",), [flyer]).offense, 1 / MAX_ROUNDS)
+        mean_incoming = sqrt(best_damage(dual, candidate, attacker_candidate=False)
+                             * best_damage(solo, candidate, attacker_candidate=False))
         self.assertAlmostEqual(score.defense,
                                candidate.combat_stats().hp / mean_incoming)
         with self.assertRaises(ValueError):
@@ -325,9 +325,9 @@ class ScoringTests(unittest.TestCase):
         score = underground_scores(candidate, ("Rock",), [wild], (guard,))
         self.assertEqual(score.opponents, 1)
         self.assertAlmostEqual(score.offense, 1 / (
-            (10 * hits_to_ko(candidate, wild) + hits_to_ko(candidate, doubled)) / 11))
-        incoming = (10 * best_damage(wild, candidate, attacker_candidate=False)
-                    + best_damage(doubled, candidate, attacker_candidate=False)) / 11
+            hits_to_ko(candidate, wild) ** (10 / 11) * hits_to_ko(candidate, doubled) ** (1 / 11)))
+        incoming = (best_damage(wild, candidate, attacker_candidate=False) ** (10 / 11)
+                    * best_damage(doubled, candidate, attacker_candidate=False) ** (1 / 11))
         self.assertAlmostEqual(score.defense, candidate.combat_stats().hp / incoming)
 
     def test_scraper_parses_bundle_literals_without_executing(self):
