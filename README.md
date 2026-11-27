@@ -2,6 +2,8 @@
 
 **Separate offensive and defensive rankings** of PokeCatch Pokémon for boss fights, underground biomes and the Battle Tower, computed from the game's real data. Grades are relative measures within one matchup, not predictions of time to win.
 
+**Live page**: https://bobastic.github.io/PokeCatchScorer/
+
 ```
 uv run scrape.py                                   # build data/ from the game's public bundle
 uv run rank.py boss mewtwo --rarity legendary      # best legendary against Mewtwo
@@ -29,7 +31,7 @@ uv run python -m unittest -v test_scorer
 
 ## Game rules
 
-Verified in the game code (build `406d1bf388`, 2026-11-27) unless marked *(player)*: confirmed in-game by the user.
+Verified in the game code (build `406d1bf388`, 2026-11-27) unless marked *(player)*: confirmed in-game by a player.
 
 **Roster and stats**
 - 649 species (Gen 1–5) plus forms (Rotom ×5, Deoxys, Giratina-O, Shaymin-S, Arceus ×16, Kyurem B/W, Therians, Meloetta-P, Genesect ×4, Wormadam, Gastrodon, Deerling/Sawsbuck, Castform). Ditto (Transform only) and the event-only `unique` Pikachu are skipped.
@@ -83,7 +85,7 @@ Verified in the game code (build `406d1bf388`, 2026-11-27) unless marked *(playe
 | Tower | `1 / geometric mean rounds to KO` over the tower pool, weighted by how often each species appears (uniform random type pair per floor; boss floors 1 in 10), opponents ranked up for `--floor` | `HP / geometric mean incoming hit`, same weighting | speed: weighted fraction of opponents outsped (ties ½); fights are 1v1 in Speed order, so the tower score is the mean of all three grades |
 
 - **Geometric means** over opponents (rounds to KO, incoming hit), so a ×2 matchup and a ×½ one cancel out as on the type chart. An arithmetic mean lets the bad matchups dominate, which favoured all-neutral types like Normal. An opponent immune to all of a candidate's moves counts as the game's 200-round limit (it would fall back to Struggle); an opponent that can't hurt the candidate counts as a 1-damage hit.
-- **Grades**: every index maps to a 0–200 grade within its matchup: `200 × xᵏ / (xᵏ + medianᵏ)` with `k = log2 3`, so the median candidate gets 100, twice the median 150 and half of it 50; 0 stays 0 and ∞ becomes 200. The baseline is the full roster, before filters. Grades from different bosses or biomes aren't comparable or averageable.
+- **Grades**: every index maps to a 0–200 grade within its matchup: `200 × xᵏ / (xᵏ + medianᵏ)` with `k = log2 3`, so the median candidate gets 100, twice the median 150 and half of it 50; 0 stays 0 and ∞ becomes 200. The baseline is the full roster, before filters. A tab's top ranking is the mean grade over its bosses or biomes: each grade is relative to its own matchup, so the mean rewards doing well everywhere rather than raw strength against one opponent.
 - **Deliberately not modeled**: zone damage multipliers (shared by every candidate of a boss), the burst's whole-team move choice, the boss's own status moves (used 30% of the time when they can land), status stat drops and skipped enemy turns, status overlap in a team (a boss holds one major status at a time: a second status user makes it more consistent, a third adds little; the game's auto-team counts the second at half), boss floors' +2 tower rank points, per-floor level/stat scaling (it's shared by every opponent on a floor and cancels out of the grades) and the tower's auto-switch (it depends on your other Pokémon, and the dev plans to rework it).
 
 ## Open questions
