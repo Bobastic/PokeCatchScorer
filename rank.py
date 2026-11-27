@@ -51,7 +51,7 @@ def main() -> None:
                  f"guards: {', '.join(g.name for g in guards) or 'none'})")
 
     grades = dict(zip((p.id for p in roster), normalize_scores(scores)))
-    status = {p.id: getattr(s, "status_move", None) for p, s in zip(roster, scores)}
+    status = {p.id: getattr(s, "status_moves", ()) for p, s in zip(roster, scores)}
     shown = data.filter_pokemon(rarity=args.rarity, pokemon_type=args.type)
     key = {"offense": lambda g: g.offense, "defense": lambda g: g.defense,
            "sum": lambda g: g.offense + g.defense, "speed": lambda g: g.speed or 0}[args.sort]
@@ -60,7 +60,7 @@ def main() -> None:
     for p in shown:
         g = grades[p.id]
         speed = f" S={g.speed:5.1f}" if g.speed is not None else ""
-        used = f"  +{status[p.id]}" if status[p.id] else ""
+        used = "".join(f"  +{m}" for m in status[p.id])
         print(f"  O={g.offense:5.1f} D={g.defense:5.1f}{speed}  {p.name} [{'/'.join(p.types)}, {p.rarity}]{used}")
 
 

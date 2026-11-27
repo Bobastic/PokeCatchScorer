@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from data_loader import level_100_stats, load_data
-from scorer import (MEAN_ROLL, BossInfo, battle_hp, Move, Pokemon, Stats, best_damage, boss_scores, damage, default_counter,
+from scorer import (DOT, MEAN_ROLL, BossInfo, battle_hp, Move, Pokemon, Stats, best_damage, boss_scores, damage, default_counter,
                     effectiveness, eligible_underground, normalize_scores,
                     rounds_to_ko, status_rates, tower_pool, tower_scores, underground_scores)
 from math import inf
@@ -38,26 +38,51 @@ TOXIC = Move("Toxic", "Poison", 0, "status", 1.0, "poison", 0.75)
 THUNDER_WAVE = Move("Thunder Wave", "Electric", 0, "status", 1.0, "paralysis", 0.75)
 
 
+CONFUSE_RAY = Move("Confuse Ray", "Ghost", 0, "status", 1.0, "confusion", 0.75)
+WILL_O_WISP = Move("Will-O-Wisp", "Fire", 0, "status", 1.0, "burn", 0.75)
+WATER = pokemon("Water", ("Water",), (ROCK,))
+
+
 class StatusTests(unittest.TestCase):
     def test_rounds_to_ko_without_status_is_hp_over_damage(self):
-        self.assertAlmostEqual(rounds_to_ko(0.25, 0, 0), 4)
-        self.assertEqual(rounds_to_ko(0, 0.3, 0.2), inf)
+        self.assertAlmostEqual(rounds_to_ko(0.25), 4)
+        toxic = status_rates(pokemon("User", ("Poison",), (TOXIC,)), WATER, None)[1]
+        self.assertEqual(rounds_to_ko(0, toxic), inf)
 
     def test_status_pays_in_long_fights_and_costs_in_short_ones(self):
-        self.assertLess(rounds_to_ko(0.02, 0.3, 0.225), 50)  # Weak attacker gains.
-        self.assertGreater(rounds_to_ko(0.5, 0.3, 0.225), 2)  # Lost attack turns.
+        toxic = status_rates(pokemon("User", ("Poison",), (TOXIC,)), WATER, None)[1]
+        self.assertLess(rounds_to_ko(0.02, toxic), 50)  # Weak attacker gains.
+        self.assertGreater(rounds_to_ko(0.5, toxic), 2)  # Lost attack turns.
 
     def test_ai_uses_the_last_status_move_the_target_can_get(self):
         user = pokemon("User", ("Poison",), (Move("Pound", "Normal", 10, "physical"), TOXIC, THUNDER_WAVE))
         normal = pokemon("Normal", ("Normal",), (ROCK,))
         ground = pokemon("Ground", ("Ground",), (ROCK,))  # Immune to Electric.
         steel = pokemon("Steel", ("Steel",), (ROCK,))  # Can't be poisoned.
-        self.assertIs(status_rates(user, normal, None)[0], THUNDER_WAVE)
-        self.assertIs(status_rates(user, ground, None)[0], TOXIC)
-        move, use, rate = status_rates(user, steel, None)
-        self.assertIs(move, THUNDER_WAVE)
-        self.assertAlmostEqual(rate(), 0.3 * 0.75)
-        self.assertEqual(rate({"burn", "poison"}), 0)  # Paralysis deals no damage.
+        self.assertEqual(status_rates(user, normal, None)[0], (THUNDER_WAVE,))
+        self.assertEqual(status_rates(user, ground, None)[0], (TOXIC,))
+        moves, rates = status_rates(user, steel, None)
+        self.assertEqual(moves, (THUNDER_WAVE,))
+        self.assertAlmostEqual(rates(0, 0)[1], 0.3 * 0.75)
+        self.assertEqual(rates(0, 0, DOT)[1], 0)  # Paralysis deals no damage.
+
+    def test_confusion_stacks_on_a_major_status(self):
+        user = pokemon("Dusknoir", ("Ghost",), (Move("Pound", "Normal", 10, "physical"), CONFUSE_RAY, WILL_O_WISP))
+        moves, rates = status_rates(user, WATER, None)
+        self.assertEqual(moves, (WILL_O_WISP, CONFUSE_RAY))  # Burns first, then confuses the burned target.
+        self.assertEqual(rates(0, 0), (0.3, 0.3 * 0.75, 0))
+        self.assertEqual(rates(1, 0), (0.3, 0.3 * 0.75, 0.3 * 0.75))
+        self.assertEqual(rates(0, 1), (0.3, 0.3 * 0.75, 0))  # Confused: still burns.
+        self.assertEqual(rates(1, 1)[0], 0)  # Both held: attacks.
+        fire = pokemon("Fire", ("Fire",), (ROCK,))
+        self.assertEqual(status_rates(user, fire, None)[0], (CONFUSE_RAY,))  # Can't be burned.
+        boss = pokemon("Boss", ("Water",), (PSYCHIC,), legendary=True)
+        score = boss_scores(user, boss)
+        self.assertEqual(score.status_moves, ("Will-O-Wisp", "Confuse Ray"))
+        self.assertGreater(score.confused, 0)
+        burn_only = boss_scores(pokemon("Burner", ("Ghost",), (user.moves[0], WILL_O_WISP)), boss)
+        self.assertGreater(score.defense, burn_only.defense)  # Self-hits cost the boss attacks.
+        self.assertGreater(score.status_share, burn_only.status_share)
 
     def test_paralysis_only_costs_attack_turns(self):
         pound = Move("Pound", "Normal", 10, "physical")
@@ -65,7 +90,7 @@ class StatusTests(unittest.TestCase):
         plain = pokemon("Plain", ("Electric",), (pound,))
         boss = pokemon("Boss", ("Water",), (PSYCHIC,), legendary=True)
         self.assertLess(boss_scores(user, boss).offense, boss_scores(plain, boss).offense)
-        self.assertGreater(rounds_to_ko(0.02, 0.3, 0.225, 0), rounds_to_ko(0.02, 0, 0))
+        self.assertGreater(rounds_to_ko(0.02, status_rates(user, WATER, None)[1]), rounds_to_ko(0.02))
 
     def test_boss_paralysis_and_sleep_credit_defense(self):
         pound = Move("Pound", "Normal", 10, "physical")
@@ -86,8 +111,8 @@ class StatusTests(unittest.TestCase):
         boss = pokemon("Boss", ("Water",), (PSYCHIC,), legendary=True)
         steel = pokemon("Steel boss", ("Steel",), (PSYCHIC,), legendary=True)
         self.assertGreater(boss_scores(user, boss).offense, boss_scores(plain, boss).offense)
-        self.assertEqual(boss_scores(user, boss).status_move, "Toxic")
-        self.assertIsNone(boss_scores(user, steel).status_move)
+        self.assertEqual(boss_scores(user, boss).status_moves, ("Toxic",))
+        self.assertEqual(boss_scores(user, steel).status_moves, ())
         self.assertAlmostEqual(boss_scores(user, steel).offense, boss_scores(plain, steel).offense)
 
 

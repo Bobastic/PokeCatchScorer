@@ -23,39 +23,44 @@
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink);
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
-.wrap { max-width: 1120px; margin: 0 auto; padding: 16px; }
-header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
-h2 { font-size: 16px; margin: 0; }
+.wrap { max-width: 1880px; margin: 0 auto; padding: 0 16px 12px; }
+header.top { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+h1 { font-size: 15px; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 14px; margin: 0; }
 .muted { color: var(--muted); font-size: 12px; }
-nav { display: flex; gap: 4px; margin: 14px 0 12px; border-bottom: 1px solid var(--line); }
+nav { display: flex; gap: 2px; }
 nav button { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600;
-  padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  padding: 9px 12px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 nav button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
+#built { margin-left: auto; }
+#clear { margin: 0 auto; }  /* Centered between the types (left) and rarities (right). */
+.lang { display: flex; gap: 4px; }
+.lang button { display: flex; background: none; border: 2px solid transparent; border-radius: 4px; padding: 1px; cursor: pointer; opacity: .4; }
+.lang button[aria-pressed="true"] { opacity: 1; border-color: var(--ink); }
+.lang svg { display: block; }
+.info { cursor: help; border: 1px solid var(--line); border-radius: 50%; width: 18px; height: 18px;
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
 
-/* Filters: toggle tags; none selected = no filter. */
-.filters { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; }
-.filters .lbl { color: var(--muted); font-size: 12px; }
-.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+/* Filters: toggle tags; none selected = no filter. Groups wrap as space allows. */
+.filters { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; margin-bottom: 10px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.tags[hidden] { display: none; }
 .tag { --c: var(--accent); font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); background: none;
-  border: 1.5px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+  border: 1.5px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 999px; padding: 1px 9px; cursor: pointer; }
+.filters .tag, #regions .tag { font-size: 14px; padding: 3px 12px; }
+.filters .tags, #regions { gap: 6px; }
+.sec-head .pager button { font-size: 18px; padding: 3px 12px; }  /* Over the shared .pager button, .icon rule below. */
 .tag:hover { background: color-mix(in srgb, var(--c) 15%, transparent); }
 .tag[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
 .tag[data-v="common"][aria-pressed="true"] { color: #1d1d1f; text-shadow: none; }
-.link { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 3px 4px; }
-.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.seg button { border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); padding: 4px 10px; cursor: pointer; }
-.seg button + button { border-left: 1px solid var(--line); }
-.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
 
-section { margin-bottom: 26px; }
-.sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 2px 8px; }
+section { margin-bottom: 10px; }
+.sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 2px 4px; }
 
-/* Overall top: portrait cards. */
-.portraits { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
-.pc { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
-  background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--rc); border-radius: 12px; padding: 6px 10px 10px; }
+/* Overall top: portrait cards, one row. */
+.portraits { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
+.pc { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; min-width: 0;
+  background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--rc); border-radius: 10px; padding: 4px 8px 6px; }
 .pc:hover { background: var(--row-hover); }
 .pc .rk { position: absolute; top: 5px; left: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
 .pc .sc { position: absolute; top: 6px; right: 8px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
@@ -65,7 +70,6 @@ section { margin-bottom: 26px; }
 .pc .chips { display: flex; gap: 3px; } .pc .chip { margin: 0; font-size: 10px; padding: 0 5px; }
 .gauges { width: 100%; display: grid; grid-template-columns: auto 1fr 18px; gap: 3px 6px; align-items: center; margin-top: 4px; }
 .gauges .l { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
-.gauges .l.on, .gauges .on + .g + b { color: var(--ink); }
 .gauges b { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .g { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .g i { display: block; height: 100%; border-radius: 3px; }
@@ -78,29 +82,41 @@ section { margin-bottom: 26px; }
 .bar i { position: absolute; inset: 0 auto 0 0; opacity: .35; }
 .bar span { position: relative; display: block; padding: 0 6px; line-height: 22px; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
 .o i { background: var(--bar-o); } .d i { background: var(--bar-d); } .s i { background: var(--bar-s); } .t i { background: var(--ink); opacity: .16; }
-.more { display: block; margin: 8px auto 0; border: 0; background: none; color: var(--accent);
-  font: inherit; font-weight: 600; padding: 6px 10px; cursor: pointer; }
+.more { margin-left: auto; border: 1.5px solid var(--accent); border-radius: 6px; background: none; color: var(--ink);
+  font: inherit; font-size: 13px; font-weight: 700; padding: 1px 10px; cursor: pointer; }
 .more[hidden] { display: none; }
+#less:not([hidden]) + #more { margin-left: 0; }
 .empty { grid-column: 1 / -1; padding: 20px; text-align: center; color: var(--muted); }
 
-/* Per-boss / per-biome cards. */
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
-.box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
-.box > header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.box h3 { font-size: 14px; margin: 0; }
-.box ol { list-style: none; margin: 0; padding: 4px 0; }
-.box li { display: grid; grid-template-columns: 22px 32px 1fr auto; align-items: center; gap: 6px; padding: 1px 12px; }
+/* Per-boss / per-biome columns, side by side; rows line up as ranks 1-10. */
+/* One page of up to PAGE columns. */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 4px; }
+.pager { margin-left: auto; display: flex; align-items: center; gap: 4px; }
+.pager[hidden] { display: none; }
+.pager button, .icon { font: inherit; font-size: 16px; line-height: 1; font-weight: 700; color: var(--ink); background: none;
+  border: 1.5px solid var(--accent); border-radius: 6px; padding: 1px 8px; cursor: pointer; }
+.pager button:disabled, .icon:disabled { color: var(--muted); opacity: .5; cursor: default; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; min-width: 0; display: flex; flex-direction: column; }
+/* Sprite on the left; name above types on the right. */
+.box > header { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+.box h3 { font-size: 14px; margin: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box > header .nm { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; min-width: 0; }
+.box > header .chips { display: flex; flex: none; gap: 2px; } .box > header .chip { margin: 0; font-size: 9px; padding: 0 3px; }
+.box ol { list-style: none; margin: 0; padding: 2px 0; }
+.box li { display: flex; align-items: center; gap: 3px; height: 32px; padding: 0 4px 0 2px; border-left: 3px solid var(--rc); }
+.box li:nth-child(even) { background: color-mix(in srgb, var(--track) 45%, transparent); }
 .box li:hover { background: var(--row-hover); }
-.box li .n { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
-.box li .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.box li .st { color: var(--muted); font-size: 11px; margin-left: 4px; font-weight: 400; }
+/* Name and grade share a line when the column is wide, stack when narrow. */
+.box li .who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 4px; line-height: 14px; font-size: 12px; }
+.box li .who .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box li .st { color: var(--sc); border: 1px solid var(--sc); border-radius: 3px; font-size: 9px; font-weight: 700; padding: 0 3px; margin-left: 4px; cursor: help; }
 .pill { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 12px; border-radius: 4px; padding: 1px 6px; background: var(--track); }
+.box .pill { font-size: 11px; padding: 0 4px; }
 
 .chip { display: inline-block; color: #fff; font-size: 11px; font-weight: 600; border-radius: 4px;
   padding: 1px 6px; margin-right: 3px; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
 .spr { flex: none; display: flex; align-items: center; justify-content: center; }
 .spr span { image-rendering: pixelated; background-repeat: no-repeat; }
-footer { color: var(--muted); font-size: 12px; margin: 14px 2px; }
 [data-i] { cursor: pointer; }
 
 /* Breakdown popup. */
@@ -127,12 +143,16 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 .badge { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
 .dlg-foot { padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .back { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 0; }
-@media (max-width: 640px) {
-  .hide-sm { display: none; }
-  .portraits { grid-template-columns: repeat(2, 1fr); }
-  .filters { grid-template-columns: 1fr; gap: 4px; }
-  .filters .lbl { margin-top: 6px; }
-  .grid { grid-template-columns: 1fr; }
+@media (max-width: 1100px) { .portraits { grid-template-columns: repeat(5, 1fr); } }
+@media (max-width: 640px) { .portraits { grid-template-columns: repeat(2, 1fr); } }
+/* Desktop: the page never scrolls; each boss list fills the rest of the window and scrolls inside. */
+@media (min-width: 641px) {
+  html, body, .wrap { height: 100%; }
+  .wrap { display: flex; flex-direction: column; }
+  #detail-sec { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
+  #detail-sec[hidden] { display: none; }
+  #detail { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .box ol { flex: 1; min-height: 0; overflow-y: auto; }
 }
 </style>
 </head>
@@ -140,29 +160,29 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); }
 <div class="wrap">
   <header class="top">
     <h1>PokeCatch Scorer</h1>
+    <nav role="tablist">
+      <button role="tab" data-tab="bosses">Bosses</button>
+      <button role="tab" data-tab="biomes">Underground</button>
+      <button role="tab" data-tab="tower">Tower</button>
+    </nav>
     <span class="muted" id="built"></span>
+    <span class="muted info" title="Grades are 0–100 against every Pokémon in that fight (50 = roster median), so filters don't change them. Score = mean of offense and defense; overall = mean grade over every boss or biome. Sprites from the game's site.">?</span>
+    <span class="lang" id="lang"><button data-v="fr" title="Français" aria-label="Français"><svg viewBox="0 0 3 2" width="21" height="14"><path fill="#002654" d="M0 0h1v2H0z"/><path fill="#fff" d="M1 0h1v2H1z"/><path fill="#ce1126" d="M2 0h1v2H2z"/></svg></button><button data-v="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" width="28" height="14"><clipPath id="uk-x"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath><path fill="#012169" d="M0 0h60v30H0z"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30m0-30L0 30" clip-path="url(#uk-x)" stroke="#c8102e" stroke-width="4"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg></button></span>
   </header>
-  <nav role="tablist">
-    <button role="tab" data-tab="bosses">Bosses</button>
-    <button role="tab" data-tab="biomes">Underground</button>
-    <button role="tab" data-tab="tower">Tower</button>
-  </nav>
   <div class="filters">
-    <span class="lbl">Rarity</span><div class="tags" id="rarity"></div>
-    <span class="lbl">Type</span><div class="tags" id="types"></div>
-    <span class="lbl">Sort by</span><div class="tags"><div class="seg" id="sort"></div><button class="link" id="clear">Clear filters</button></div>
+    <div class="tags" id="types" aria-label="Type"></div>
+    <button class="icon" id="clear" title="Reset filters" aria-label="Reset filters">↺</button>
+    <div class="tags" id="rarity" aria-label="Rarity"></div>
   </div>
   <section>
-    <div class="sec-head"><h2 id="overall-title"></h2><span class="muted" id="overall-sub"></span></div>
+    <div class="sec-head"><h2 id="overall-title"></h2><span class="muted" id="overall-sub"></span><button class="more" id="less" title="Show 10 less">−10</button><button class="more" id="more" title="Show 10 more">+10</button></div>
     <div class="portraits" id="rows"></div>
-    <button class="more" id="more"></button>
   </section>
   <section id="detail-sec">
-    <div class="sec-head"><h2 id="detail-title"></h2><span class="muted" id="detail-sub"></span></div>
+    <div class="sec-head"><h2 id="detail-title"></h2><div class="tags" id="regions" aria-label="Region"></div>
+      <span class="pager" id="pager"><button data-d="-1" aria-label="Previous">‹</button><button data-d="1" aria-label="Next">›</button></span></div>
     <div class="grid" id="detail"></div>
   </section>
-  <footer>Grades are 0–100 against every Pokémon in that fight (50 = roster median), so filters don't change them.
-    Score = mean of offense and defense; overall = mean grade over every boss or biome. Sprites from the game's site.</footer>
 </div>
 <dialog id="dlg"></dialog>
 <script src="scores.js"></script>
@@ -177,8 +197,8 @@ const TYPES = {
   Steel: ["Acier", "#B7B7CE"], Fairy: ["Fée", "#D685AD"],
 };
 const RARITIES = { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary" };
-const METRICS = { score: ["Score", "t"], o: ["Offense", "o"], d: ["Defense", "d"], s: ["Speed", "s"] };
-const TOP = 10;
+const RARITIES_FR = { common: "Commun", uncommon: "Peu commun", rare: "Rare", legendary: "Légendaire" };  // Game names.
+const TOP = 20, STEP = 10, PAGE = 6, TOWER = 50;  // PAGE: bosses or biomes side by side.  // Overall cards and rows per boss or biome; cards per "more"/"less".
 const mons = D.pokemon, byId = Object.fromEntries(mons.map((p, i) => [p.id, i]));
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const chips = types => types.map(t => `<span class="chip" style="background:${TYPES[t][1]}">${TYPES[t][0]}</span>`).join("");
@@ -198,56 +218,61 @@ function mean(list) {
   for (const k of ["o", "d", "s"]) if (list[0][k]) out[k] = mons.map((_, i) => list.reduce((a, m) => a + m[k][i], 0) / list.length);
   return out;
 }
+// A boss's region is its species' home region (forms: dex = species × 100 + n).
+const REGIONS = [["Kanto", 151], ["Johto", 251], ["Hoenn", 386], ["Sinnoh", 493], ["Unys", 649]];
+const region = b => { const d = mons[byId[b.id]].dex, s = d > 1000 ? Math.floor(d / 100) : d; return REGIONS.find(([, max]) => s <= max)[0]; };
 const TABS = {
   bosses: {
-    list: D.bosses, overall: mean(D.bosses), title: "Top 10 overall",
-    sub: `mean over all ${D.bosses.length} elite-5 bosses`, detail: "By boss",
-    head: b => {
-      const p = mons[byId[b.id]];
-      const moves = [b.counter && `counter ${b.counter}`, b.burst && `burst ${b.burst}`].filter(Boolean).join(" · ");
-      return `${sprite(p, 40)}<div><h3>${esc(p.name)} ${chips(p.types)}</h3><div class="muted">HP ×${b.hp}${moves ? " · " + esc(moves) : ""}</div></div>`;
-    },
+    list: D.bosses, overall: mean(D.bosses), title: `Top ${TOP} overall`, detail: "By boss",
+    sub: `mean over all ${D.bosses.length} Elite V bosses`,
+    head: b => { const p = mons[byId[b.id]]; return `${sprite(p, 40)}<div class="nm"><h3>${esc(p.name)}</h3><div class="chips">${chips(p.types)}</div></div>`; },
+    tip: b => { const p = mons[byId[b.id]]; return `${p.name} · ${region(b)} · HP ×${b.hp}` + (b.counter ? ` · counter ${b.counter}` : "") + (b.burst ? ` · burst ${b.burst}` : ""); },
   },
   biomes: {
-    list: D.biomes, overall: mean(D.biomes), title: "Top 10 overall",
-    sub: `mean over all ${D.biomes.length} biomes`, detail: "By biome",
-    head: b => `<div><h3>${esc(b.name)} ${chips(b.types)}</h3><div class="muted">${b.opponents} wild opponents · ` +
-      `${b.guards.length} guards</div></div>`,
+    list: D.biomes, overall: mean(D.biomes), title: `Top ${TOP} overall`, detail: "By biome",
+    sub: `mean over all ${D.biomes.length} biomes`,
+    head: b => `<div class="nm" style="align-items: center"><h3>${esc(b.name)}</h3><div class="chips">${chips(b.types)}</div></div>`,
+    tip: b => `${b.name} · ${b.opponents} wild opponents · ${b.guards.length} guards`,
   },
-  tower: { list: [], overall: D.tower, title: "Top 10", sub: `${D.tower.opponents} possible opponents, weighted by theme frequency` },
+  tower: { list: [], overall: D.tower, title: `Top ${TOWER}`, sub: `${D.tower.opponents} possible opponents, weighted by theme frequency` },
 };
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
-const state = { tab: "bosses", rarity: [], types: [], sort: "score", n: TOP };
+const state = { tab: "bosses", region: REGIONS[0][0], page: 0, rarity: [], types: [], n: TOP, lang: "fr" };
+try { if (localStorage.getItem("lang") === "en") state.lang = "en"; } catch {}
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
   if (TABS[h.get("tab")]) state.tab = h.get("tab");
+  if (REGIONS.some(([k]) => k === h.get("region"))) state.region = h.get("region");
   state.rarity = (h.get("rarity") || "").split(",").filter(r => RARITIES[r]);
   state.types = (h.get("types") || "").split(",").filter(t => TYPES[t]);
-  if (METRICS[h.get("sort")]) state.sort = h.get("sort");
 }
 function writeHash() {
   const h = new URLSearchParams({ tab: state.tab });
+  if (state.tab === "bosses") h.set("region", state.region);
   if (state.rarity.length) h.set("rarity", state.rarity);
   if (state.types.length) h.set("types", state.types);
-  if (state.sort !== "score") h.set("sort", state.sort);
   history.replaceState(null, "", "#" + h.toString().replace(/%2C/g, ","));
 }
 
-const value = (m, i) => state.sort === "score" ? (m.o[i] + m.d[i]) / 2 : m[state.sort][i];
+const value = (m, i) => (m.o[i] + m.d[i]) / 2;  // Score.
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
-const SHORT = { score: "SCR", o: "OFF", d: "DEF", s: "SPD" };
+const SHORT = { o: "OFF", d: "DEF", s: "SPD" };
+// The game's status tags and colors.
+const STATUS = { burn: ["BRÛ", "#f0703a", "BRN"], paralysis: ["PAR", "#e8c41c", "PAR"], poison: ["PSN", "#b65ad6", "PSN"],
+  sleep: ["SOM", "#9aa3b5", "SLP"], freeze: ["GEL", "#6ad0f0", "FRZ"], confusion: ["CNF", "#ff8fd0", "CNF"] };
 const rc = p => `style="--rc:var(--r-${p.rarity})"`;
 
 function render() {
-  const tab = TABS[state.tab], all = tab.overall;
-  const metrics = Object.keys(METRICS).filter(k => k === "score" || all[k]);
-  if (!metrics.includes(state.sort)) state.sort = "score";
+  const tab = TABS[state.tab], bosses = state.tab === "bosses";
+  const all = tab.overall;
+  const gauges = Object.keys(SHORT).filter(k => all[k]);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
+  $("regions").hidden = !bosses;
+  $("regions").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.region));
   $("rarity").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.rarity.includes(b.dataset.v)));
   $("types").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.types.includes(b.dataset.v)));
-  $("sort").innerHTML = metrics.map(k => `<button data-v="${k}" aria-pressed="${k === state.sort}">${METRICS[k][0]}</button>`).join("");
-  $("clear").hidden = !state.rarity.length && !state.types.length;
+  $("clear").disabled = !state.rarity.length && !state.types.length;
 
   const ids = mons.map((_, i) => i).filter(i => (!state.rarity.length || state.rarity.includes(mons[i].rarity))
     && (!state.types.length || mons[i].types.some(t => state.types.includes(t))));
@@ -256,43 +281,55 @@ function render() {
   const shown = rank(all, ids);
   $("overall-title").textContent = tab.title;
   $("overall-sub").textContent = tab.sub;
-  $("rows").innerHTML = shown.slice(0, state.n).map((i, r) => {
+  const n = state.tab === "tower" ? TOWER : state.n;
+  $("rows").innerHTML = shown.slice(0, n).map((i, r) => {
     const p = mons[i];
-    return `<div class="pc" data-i="${i}" data-r="${p.rarity}" ${rc(p)} title="${RARITIES[p.rarity]}"><span class="rk">${r + 1}</span><span class="sc" title="Score">${Math.round((all.o[i] + all.d[i]) / 2)}</span>${sprite(p, 64)}` +
+    return `<div class="pc" data-i="${i}" data-r="${p.rarity}" ${rc(p)} title="${RARITIES[p.rarity]}"><span class="rk">${r + 1}</span><span class="sc" title="Score">${Math.round((all.o[i] + all.d[i]) / 2)}</span>${sprite(p, 48)}` +
       `<span class="name">${esc(p.name)}</span><span class="chips">${chips(p.types)}</span><div class="gauges">` +
-      metrics.filter(k => k !== "score").map(k => {
+      gauges.map(k => {
         const v = all[k][i];
-        return `<span class="l${k === state.sort ? " on" : ""}">${SHORT[k]}</span><div class="g ${METRICS[k][1]}"><i style="width:${v}%"></i></div><b>${Math.round(v)}</b>`;
+        return `<span class="l">${SHORT[k]}</span><div class="g ${k}"><i style="width:${v}%"></i></div><b>${Math.round(v)}</b>`;
       }).join("") + `</div></div>`;
   }).join("") || `<div class="empty">No Pokémon match these filters.</div>`;
-  $("more").hidden = shown.length <= state.n;
-  $("more").textContent = `Show ${Math.min(TOP, shown.length - state.n)} more`;
+  $("more").hidden = shown.length <= n || state.tab === "tower";
+  const add = Math.min(STEP, shown.length - state.n);
+  $("more").textContent = `+${add}`;
+  $("more").title = `Show ${add} more`;
+  $("less").hidden = n <= STEP || state.tab === "tower";
 
   // Per-boss / per-biome top 10s.
   $("detail-sec").hidden = !tab.list.length;
   $("detail-title").textContent = tab.detail || "";
-  $("detail-sub").textContent = tab.list.length ? `top ${TOP} in each, by ${METRICS[state.sort][0].toLowerCase()}` : "";
-  $("detail").innerHTML = ids.length ? tab.list.map((m, mi) => `<article class="box" data-m="${mi}"><header>${tab.head(m)}</header><ol>` +
+  const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => !bosses || region(m) === state.region);
+  const pages = Math.ceil(fights.length / PAGE);
+  state.page = Math.max(0, Math.min(state.page, pages - 1));
+  $("pager").hidden = pages < 2;
+  $("pager").firstElementChild.disabled = state.page === 0;
+  $("pager").lastElementChild.disabled = state.page === pages - 1;
+  $("detail").innerHTML = ids.length ? fights.slice(state.page * PAGE, (state.page + 1) * PAGE).map(([m, mi]) => `<article class="box" data-m="${mi}"><header title="${esc(tab.tip(m))}">${tab.head(m)}</header><ol>` +
     rank(m, ids).slice(0, TOP).map((i, r) => {
-      const p = mons[i], st = state.tab === "bosses" && m.x[i][2] >= 0 ? `<span class="st">+${esc(D.moves[m.x[i][2]])}</span>` : "";
-      return `<li data-i="${i}" title="Offense ${m.o[i].toFixed(1)} · Defense ${m.d[i].toFixed(1)}"><span class="n">${r + 1}</span>${sprite(p, 32)}` +
-        `<span class="who"><span class="rd" ${rc(p)}></span><span class="name">${esc(p.name)}</span>${st}</span><span class="pill">${value(m, i).toFixed(1)}</span></li>`;
+      const p = mons[i], sts = bosses ? m.x[i][2] : [], move = sts.map(j => D.moves[j]).join(" +");
+      return `<li data-i="${i}" ${rc(p)} title="#${r + 1} ${esc(p.name)} · Offense ${m.o[i].toFixed(1)} · Defense ${m.d[i].toFixed(1)}${move ? " · +" + esc(move) : ""}">${sprite(p, 24)}` +
+        `<span class="who"><span class="name">${esc(p.name)}${sts.map(j => { const [fr, c, en] = STATUS[D.mstatus[j]]; return `<span class="st" style="--sc:${c}" title="${esc(D.moves[j])}">${state.lang === "en" ? en : fr}</span>`; }).join("")}</span><span class="pill">${value(m, i).toFixed(1)}</span></span></li>`;
     }).join("") + `</ol></article>`).join("") : "";
   writeHash();
 }
 
 // Controls.
 $("built").textContent = `Data built ${D.built}`;
+$("regions").innerHTML = REGIONS.map(([k]) => `<button class="tag" data-v="${k}">${k}</button>`).join("");  // Labels: applyLang.
 $("rarity").innerHTML = Object.entries(RARITIES).map(([k, v]) => `<button class="tag" data-v="${k}" style="--c:var(--r-${k})">${v}</button>`).join("");
 $("types").innerHTML = Object.entries(TYPES).map(([k, [fr, c]]) => `<button class="tag" data-v="${k}" style="--c:${c}">${fr}</button>`).join("");
 const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
 const set = patch => { Object.assign(state, { n: TOP }, patch); render(); };
-document.querySelector("nav").onclick = e => e.target.dataset.tab && set({ tab: e.target.dataset.tab });
+document.querySelector("nav").onclick = e => e.target.dataset.tab && set({ tab: e.target.dataset.tab, page: 0 });
+$("regions").onclick = e => e.target.dataset.v && set({ region: e.target.dataset.v, page: 0 });
 $("rarity").onclick = e => e.target.dataset.v && set({ rarity: toggle(state.rarity, e.target.dataset.v) });
 $("types").onclick = e => e.target.dataset.v && set({ types: toggle(state.types, e.target.dataset.v) });
-$("sort").onclick = e => e.target.dataset.v && set({ sort: e.target.dataset.v });
 $("clear").onclick = () => set({ rarity: [], types: [] });
-$("more").onclick = () => { state.n += TOP; render(); };
+$("more").onclick = () => { state.n += STEP; render(); };
+$("less").onclick = () => { state.n -= STEP; render(); };
+$("pager").onclick = e => { const d = e.target.closest("[data-d]"); if (d) { state.page += +d.dataset.d; render(); } };
 
 // Breakdown popup: each grade with its formula, colored parts and their values.
 const K = D.k;
@@ -318,29 +355,29 @@ function opponents(label, list, unit) {
 }
 
 function bossBody(m, i) {
-  const [best, hit, st, rate, off, tm, td, cm, cd, bm, bd, def, dot, para, lock] = m.x[i];
+  const [best, hit, sts, use, off, tm, td, cm, cd, bm, bd, def, dot, para, lock, conf] = m.x[i];
   // Boss statuses cut its attacks: "(1 − lock − 0.2 × para) × ", parts shown only when non-zero.
   const less = cuts => cuts.length ? `(1 − ${cuts.join(" − ")}) × ` : "";
   const lockCut = lock ? [tok(4, "lock")] : [], paraCut = para ? [`${K.block} × ${tok(4, "para")}`] : [];
-  const heldOf = r => K.turns * r / (K.turns * r + 1), held = heldOf(rate), boss = mons[byId[m.id]];
-  const status = st >= 0 || rate > 0;
+  const confCut = conf ? [`${K.self} × ${tok(4, "conf")}`] : [], boss = mons[byId[m.id]];
+  const status = use > 0 || dot > 0;
   const offense = block("Offense", `How much of ${esc(boss.name)}'s HP it removes per round, with attacks and status damage.`, "o", m.o[i],
-    `x = ${tok(0, "hit")}` + (status ? ` × (1 − ${tok(1, "use")} × (1 − ${tok(2, "held")})) + ${tok(3, "dot")} × 1/60` : ""),
+    `x = ${tok(0, "hit")}` + (status ? ` × (1 − ${tok(1, "use")}) + ${tok(3, "dot")} × 1/60` : ""),
     [[0, "hit", pct(hit), `${move(best)}: ${num(hit * m.bhp)} of ${num(m.bhp)} HP`],
      ...(status ? [
-       [1, "use", st >= 0 ? pct(K.use) : "0%", st >= 0 ? `of turns on ${move(st)}` : "no status move"],
-       [2, "held", pct(held), `of rounds with a status (${pct(rate)} / round)`],
-       [3, "dot", pct(heldOf(dot)), `of rounds burned or poisoned (${pct(dot)} / round), each 1/60 of boss HP`]] : [])],
+       [1, "use", pct(use), sts.length ? `of turns on ${sts.map(move).join(", ")} (${pct(K.use)} while it can land)` : "no status move"],
+       [3, "dot", pct(dot), "of rounds burned or poisoned, each 1/60 of boss HP"]] : [])],
     `${pct(off)} / round`, `${pct(m.med[0])}`);
   const defense = block("Defense", `How well it holds up: its HP against the damage ${esc(boss.name)} deals it per round.`, "d", m.d[i],
-    `x = ${tok(0, "HP")} / (${less(lockCut)}${tok(1, "hit")} ÷ ${K.team} + ${K.counter} × ` +
+    `x = ${tok(0, "HP")} / (${less([...lockCut, ...confCut])}${tok(1, "hit")} ÷ ${K.team} + ${K.counter} × ` +
       `${less([...lockCut, ...paraCut])}${tok(2, "counter")} + ${K.burst} × ${tok(3, "burst")})`,
     [[0, "HP", num(mons[i].hp), mons[i].shiny ? "shiny ×1.1" : ""],
      [1, "hit", num(td), `${move(tm)}, aimed at 1 of ${K.team}`],
      [2, "counter", num(cd), `${move(cm)}, after each of your hits`],
      [3, "burst", num(bd), `${move(bm)}, every 8 team hits`],
      ...(lock ? [[4, "lock", pct(lock), "of rounds asleep or frozen: no attack, no counter"]] : []),
-     ...(para ? [[4, "para", pct(para), `of rounds paralysed: 1 in ${Math.round(1 / K.block)} counters blocked`]] : [])],
+     ...(para ? [[4, "para", pct(para), `of rounds paralysed: 1 in ${Math.round(1 / K.block)} counters blocked`]] : []),
+     ...(conf ? [[4, "conf", pct(conf), `of rounds confused: 1 in ${Math.round(1 / K.self)} attacks hit itself`]] : [])],
     dec(def), dec(m.med[1]));
   return { ctx: `vs ${esc(boss.name)} · elite 5`, body: offense + defense };
 }
@@ -367,10 +404,9 @@ function overallBody(tab, i) {
     return `${b ? sprite(b, 24) : "<span></span>"}<span data-m="${mi}">${esc(b ? b.name : m.name)}</span><span class="pill">${v.toFixed(1)}</span>`;
   };
   const n = Math.min(5, Math.floor(scores.length / 2));
-  const metric = METRICS[state.sort][0];
   return {
-    ctx: `${metric} = mean over ${scores.length} ${plural}`,
-    body: `<div><div class="blk-head">${metric}${gbar(METRICS[state.sort][1], tab.overall[state.sort] ? tab.overall[state.sort][i] : (tab.overall.o[i] + tab.overall.d[i]) / 2)}</div>` +
+    ctx: `Score = mean over ${scores.length} ${plural}`,
+    body: `<div><div class="blk-head">Score${gbar("t", value(tab.overall, i))}</div>` +
       `<p class="desc">Its average grade over every ${plural === "bosses" ? "boss" : "biome"}, so a Pokémon that's good everywhere ranks above a specialist.</p>` +
       `<div class="mini"><span class="lbl">Best ${plural}</span>${scores.slice(0, n).map(line).join("")}` +
       `<span class="lbl">Worst ${plural}</span>${scores.slice(-n).reverse().map(line).join("")}</div>` +
@@ -406,7 +442,30 @@ $("dlg").onclick = e => {
   if (m) openDetail(+dlg.dataset.i, +m.dataset.m);
 };
 
+// Language: the data's names are French; D.en maps them to English. Swapped in place, so every view follows.
+const EN_RARITIES = { ...RARITIES }, FR = { mons: mons.map(p => p.name), moves: [...D.moves], biomes: D.biomes.map(b => b.name), types: Object.values(TYPES).map(t => t[0]) };
+function applyLang() {
+  const en = state.lang === "en", t = s => en ? D.en[s] ?? s : s;
+  mons.forEach((p, i) => p.name = t(FR.mons[i]));
+  D.moves = FR.moves.map(t);
+  D.biomes.forEach((b, i) => b.name = t(FR.biomes[i]));
+  Object.entries(TYPES).forEach(([k, v], i) => v[0] = en ? k : FR.types[i]);
+  Object.assign(RARITIES, en ? EN_RARITIES : RARITIES_FR);
+  for (const b of $("rarity").children) b.textContent = RARITIES[b.dataset.v];
+  for (const b of $("types").children) b.textContent = TYPES[b.dataset.v][0];
+  for (const b of $("regions").children) b.textContent = en && b.dataset.v === "Unys" ? "Unova" : b.dataset.v;
+  for (const b of $("lang").children) b.setAttribute("aria-pressed", b.dataset.v === state.lang);
+}
+$("lang").onclick = e => {
+  const b = e.target.closest("[data-v]");
+  if (!b) return;
+  state.lang = b.dataset.v;
+  try { localStorage.setItem("lang", state.lang); } catch {}
+  applyLang(); render();
+};
+
 readHash();
+applyLang();
 render();
 </script>
 </body>

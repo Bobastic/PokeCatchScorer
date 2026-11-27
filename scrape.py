@@ -514,6 +514,29 @@ def build(src: str):
     return out_pokemon, out_moves, out_biomes, out_bosses
 
 
+def english_names(pokemon: list[dict], moves: list[dict], biomes: list[dict]) -> dict[str, str]:
+    """French -> English display names from the game's English pack (web page language toggle)."""
+    src = fetch(re.search(r'en:\["(https://[^"]+/lang-en\.[0-9a-f]+\.js)"\]', fetch(BOOT_URL)).group(1))
+    data = literal_after(src, "(window.I18N_DATA=window.I18N_DATA||{}).en=")
+    ui = literal_after(src, "(window.I18N=window.I18N||{}).en=")  # French UI string -> English.
+    names = {}
+    for p in pokemon:  # Forms: base name + translated label ("Giratina (Origin Forme)"), or a UI string.
+        base = data["pokemon"][str(p["dex"] if p["dex"] < 1000 else p["dex"] // 100)][0]
+        form = re.fullmatch(r".* \((.*)\)", p["name"])
+        label = form and (p["types"][0] if p["id"].startswith("arceus-") else ui[form.group(1)])  # Arceus: its type
+        names[p["name"]] = f"{base} ({label})" if form else ui[p["name"]] if p["dex"] > 1000 else base  # ("Roche" ≠ Boulder).
+    for m in moves:  # Typed variants (judgment-fire) share the base move's name.
+        names[m["name"]] = data["moves"].get(m["id"]) or data["moves"][m["id"].rsplit("-", 1)[0]]
+    for b in biomes:
+        names[b["name"]] = ui[b["name"]]
+    return {fr: en for fr, en in names.items() if fr != en}
+
+
+def write(name: str, rows):
+    with (OUT / f"{name}.json").open("w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False, indent=1)
+
+
 def main():
     if "--bundle" in sys.argv:
         src = Path(sys.argv[sys.argv.index("--bundle") + 1]).read_text(encoding="utf-8")
@@ -527,8 +550,8 @@ def main():
     assert len(ids) == len(set(ids)), "duplicate pokemon ids"
     OUT.mkdir(exist_ok=True)
     for name, rows in (("pokemon", pokemon), ("moves", moves), ("biomes", biomes), ("bosses", bosses)):
-        with (OUT / f"{name}.json").open("w", encoding="utf-8") as f:
-            json.dump(rows, f, ensure_ascii=False, indent=1)
+        write(name, rows)
+    write("names-en", english_names(pokemon, moves, biomes))
     counts = {r: sum(p["rarity"] == r for p in pokemon) for r in ("common", "uncommon", "rare", "legendary")}
     print(f"{len(pokemon)} pokemon {counts}, {len(moves)} moves, {len(biomes)} biomes, {len(bosses)} bosses -> {OUT}")
 

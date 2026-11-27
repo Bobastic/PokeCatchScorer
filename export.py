@@ -37,6 +37,7 @@ def main() -> None:
     roster = list(data.pokemon)
     index = {p.id: i for i, p in enumerate(roster)}
     moves = {}  # Move name -> index, to keep the file small.
+    kinds = {m.name: m.status for p in roster for m in p.moves if m.category == "status"}
     mv = lambda name: moves.setdefault(name, len(moves)) if name else -1
     # Display-only fields the scorer doesn't need.
     raw = {r["id"]: r for r in json.loads((ROOT / "data" / "pokemon.json").read_text(encoding="utf-8"))}
@@ -49,12 +50,12 @@ def main() -> None:
         bosses.append({"id": boss.id, "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
                        "counter": info.counter and info.counter.name, "burst": info.burst and info.burst.name,
                        **grades(scores),
-                       # [best move, hit share, status move, status rate, offense,
-                       #  targeted move, damage, counter move, damage, burst move, damage, defense, burn/poison rate,
-                       #  share of rounds the boss is paralysed, asleep/frozen]
-                       "x": [[mv(s.best_move), sig(s.hit), mv(s.status_move), sig(s.status_rate), sig(s.offense),
+                       # [best move, hit share, [status moves], share of turns on them, offense,
+                       #  targeted move, damage, counter move, damage, burst move, damage, defense,
+                       #  share of rounds the boss is burned/poisoned, paralysed, asleep/frozen, confused]
+                       "x": [[mv(s.best_move), sig(s.hit), [mv(n) for n in s.status_moves], sig(s.status_share), sig(s.offense),
                               mv(s.targeted_move), round(s.targeted_damage), mv(s.counter_move),
-                              round(s.counter_damage), mv(s.burst_move), round(s.burst_damage), sig(s.defense), sig(s.dot_rate), sig(s.para), sig(s.lock)]
+                              round(s.counter_damage), mv(s.burst_move), round(s.burst_damage), sig(s.defense), sig(s.dot), sig(s.para), sig(s.lock), sig(s.confused)]
                              for s in scores]})
 
     # Pools: [mean rounds to KO, mean damage taken, slowest KOs, hardest hitters];
@@ -81,11 +82,13 @@ def main() -> None:
         "k": {"use": sc.STATUS_MOVE_CHANCE, "tick": sc.BOSS_STATUS_TICK, "turns": sc.BOSS_STATUS_TURNS,
               "resist": sc.ELITE_RESIST, "team": sc.BOSS_TEAM, "counter": sc.COUNTER_MULT,
               "burst": sc.BOSS_TEAM / sc.RAGE_HITS * sc.BURST_MULT, "guard": sc.GUARD_STAT_MULT,
-              "block": sc.PARA_BLOCK},
+              "block": sc.PARA_BLOCK, "self": sc.CONFUSION_SELF_HIT},
         "pokemon": [{"id": p.id, "name": p.name, "dex": raw[p.id]["dex"], "box": raw[p.id]["sprite_bounds"],
                      "types": p.types, "rarity": p.rarity, "hp": round(p.combat_stats().hp), "shiny": p.shiny_eligible}
                     for p in roster],
         "moves": list(moves),
+        "mstatus": [kinds.get(n) for n in moves],  # Status a move gives, for the row tags.
+        "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
         "bosses": bosses, "biomes": biomes, "tower": tower,
     }
     out = ROOT / "web" / "scores.js"
