@@ -5,30 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PokeCatch Scorer</title>
 <link rel="icon" href="icon.png">
+<script>try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
 <style>
 /* Design tokens. Components below only use these: no raw colors, sizes or radii. */
 :root {
-  --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc; --track: #efede7; --hover: #faf8f3;
-  --accent: #d6453d;
+  color-scheme: dark;
+  --bg: #141416; --panel: #1d1d21; --ink: #ecebe8; --muted: #9a9aa2; --line: #2e2e34; --track: #26262c; --hover: #24242a;
+  --accent: #e25a50;
   --on-color: #ffffff; --on-light: #1d1d1f; --text-shadow: 0 1px 1px rgba(0, 0, 0, .35);  /* Text on colored fills. */
-  --bar-o: #e0713b; --bar-d: #3d7bd6; --bar-s: #3aa676;  /* Offense, defense, speed. */
-  --f-bosses: #c2417a; --f-biomes: #23935f; --f-tower: #2f6fcf;  /* The Overall tab's three fields. */
-  --r-common: #c4c4c8; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800;
-  --c0: #d4602a; --c1: #8a55d0; --c2: #23935f; --c3: #2f6fcf; --c4: #c2417a;  /* Formula parts. */
+  --bar-o: #e8854f; --bar-d: #5b93e6; --bar-s: #4cbc8a;  /* Offense, defense, speed. */
+  --f-bosses: #f07ab0; --f-biomes: #52c690; --f-tower: #6aa0f0;  /* The Overall tab's three fields. */
+  --r-common: #f2f2f2; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800;
+  --c0: #f08a55; --c1: #b48cf0; --c2: #52c690; --c3: #6aa0f0; --c4: #f07ab0;  /* Formula parts. */
   --fs-1: 10px; --fs-2: 11px; --fs-3: 12px; --fs-4: 13px; --fs-5: 14px; --fs-6: 16px; --fs-7: 18px;
   --rad-1: 4px; --rad-2: 6px; --rad-3: 10px; --rad-4: 14px; --rad-pill: 999px;
   --ctl: 28px;  /* Toolbar control height: tags and buttons. */
   --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #141416; --panel: #1d1d21; --ink: #ecebe8; --muted: #9a9aa2; --line: #2e2e34; --track: #26262c; --hover: #24242a;
-    --accent: #e25a50;
-    --bar-o: #e8854f; --bar-d: #5b93e6; --bar-s: #4cbc8a;
-    --f-bosses: #f07ab0; --f-biomes: #52c690; --f-tower: #6aa0f0;
-    --r-common: #f2f2f2;
-    --c0: #f08a55; --c1: #b48cf0; --c2: #52c690; --c3: #6aa0f0; --c4: #f07ab0;
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc; --track: #efede7; --hover: #faf8f3;
+  --accent: #d6453d;
+  --bar-o: #e0713b; --bar-d: #3d7bd6; --bar-s: #3aa676;
+  --f-bosses: #c2417a; --f-biomes: #23935f; --f-tower: #2f6fcf;
+  --r-common: #c4c4c8;
+  --c0: #d4602a; --c1: #8a55d0; --c2: #23935f; --c3: #2f6fcf; --c4: #c2417a;
 }
 
 /* Base. */
@@ -106,6 +107,10 @@ nav button { border: 0; color: var(--muted); font-weight: 600; padding: 9px 12px
 nav button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
 #built { margin-left: auto; }
 .info { border: 1px solid var(--line); border-radius: 50%; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.theme { border: 0; padding: 0 2px; font-size: var(--fs-6); line-height: 1; color: var(--muted); }
+.theme:hover { color: var(--ink); }
+.theme::after { content: "☾\FE0E"; }  /* Shows the current theme. */
+[data-theme="light"] .theme::after { content: "☀\FE0E"; }
 .lang { display: flex; gap: 4px; }
 .lang button { display: flex; border: 2px solid transparent; border-radius: var(--rad-1); padding: 1px; opacity: .4; }
 .lang button[aria-pressed="true"] { opacity: 1; border-color: var(--ink); }
@@ -193,6 +198,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
     </nav>
     <span class="muted" id="built"></span>
     <span class="muted info help" data-tip="ui.help">?</span>
+    <button class="theme" id="theme" data-tip="ui.theme"></button>
     <span class="lang" id="lang"><button data-v="fr" title="Français" aria-label="Français"><svg viewBox="0 0 3 2" width="21" height="14"><path fill="#002654" d="M0 0h1v2H0z"/><path fill="#fff" d="M1 0h1v2H1z"/><path fill="#ce1126" d="M2 0h1v2H2z"/></svg></button><button data-v="en" title="English" aria-label="English"><svg viewBox="0 0 60 30" width="28" height="14"><clipPath id="uk-x"><path d="M30 15h30v15zv15H0zH0V0zV0h30z"/></clipPath><path fill="#012169" d="M0 0h60v30H0z"/><path d="M0 0l60 30m0-30L0 30" stroke="#fff" stroke-width="6"/><path d="M0 0l60 30m0-30L0 30" clip-path="url(#uk-x)" stroke="#c8102e" stroke-width="4"/><path d="M30 0v30M0 15h60" stroke="#fff" stroke-width="10"/><path d="M30 0v30M0 15h60" stroke="#c8102e" stroke-width="6"/></svg></button></span>
   </header>
   <div class="filters">
@@ -249,7 +255,7 @@ const I18N = {
     tok: { hp: "PV", hit: "coup", use: "statut", dot: "dot", counter: "riposte", burst: "rafale", lock: "blocage", para: "para", conf: "conf",
       rounds: "tours", damage: "dégâts", faster: "devancés" },
     ui: {
-      built: d => `Données du ${d}`, type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres",
+      built: d => `Données du ${d}`, type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
       prev: "Précédent", next: "Suivant", close: "Fermer",
       help: "Les notes vont de 0 à 200 face à tous les Pokémon du même combat (100 = la médiane), donc les filtres ne les changent pas. " +
         "Score = moyenne des puissances offensive et défensive (Tour : et de la vitesse) ; le top d'un onglet = score moyen sur tous ses boss ou biomes ; " +
@@ -318,7 +324,7 @@ const I18N = {
     tok: { hp: "HP", hit: "hit", use: "use", dot: "dot", counter: "counter", burst: "burst", lock: "lock", para: "para", conf: "conf",
       rounds: "rounds", damage: "damage", faster: "faster" },
     ui: {
-      built: d => `Data built ${d}`, type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters",
+      built: d => `Data built ${d}`, type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters", theme: "Light / dark theme",
       prev: "Previous", next: "Next", close: "Close",
       help: "Grades are 0–200 against every Pokémon in the same fight (100 = the median), so filters don't change them. " +
         "Score = mean of the offensive and defensive scores (Tower: and speed); a tab's top = mean score over all its bosses or biomes; " +
@@ -679,6 +685,11 @@ $("lang").onclick = e => {
   state.lang = b.dataset.v;
   try { localStorage.setItem("lang", state.lang); } catch {}
   applyLang(); render();
+};
+$("theme").onclick = () => {
+  const light = document.documentElement.dataset.theme !== "light";
+  if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
+  try { localStorage.setItem("theme", light ? "light" : "dark"); } catch {}
 };
 
 readHash();
