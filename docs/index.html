@@ -71,9 +71,9 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .link { padding: 0; border: 0; color: var(--accent); font-weight: 600; text-align: left; }
 .link:hover { text-decoration: underline; }
 /* A popup block that opens another breakdown: outlined, with a chevron. */
-.card { display: block; width: 100%; text-align: left; border: 1px solid var(--line); border-radius: var(--rad-2); padding: 8px 10px; }
+.card { display: block; width: 100%; text-align: left; }
 .card:hover { background: var(--hover); border-color: var(--accent); }
-.card .blk-head { grid-template-columns: 96px 1fr auto; }
+.card .blk-head { grid-template-columns: 150px 1fr auto auto; }
 .card .blk-head::after, .link[data-m]::after { content: "›"; color: var(--accent); }
 .card .blk-head::after { font-size: var(--fs-7); }
 .link[data-m]::after { margin-left: 4px; }
@@ -94,9 +94,9 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .gauges b { font-size: var(--fs-2); text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
 .g { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .g i { display: block; height: 100%; background: var(--bar, var(--muted)); }
-.bar { position: relative; height: 22px; border-radius: var(--rad-1); overflow: hidden; background: var(--track); }
-.bar i { position: absolute; inset: 0 auto 0 0; background: var(--bar, var(--muted)); opacity: .35; }
-.bar span { position: relative; display: block; padding: 0 6px; line-height: 22px; font-size: var(--fs-4); font-weight: 600; font-variant-numeric: tabular-nums; }
+.bar { height: 8px; border-radius: var(--rad-pill); overflow: hidden; background: var(--track); }
+.bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--bar, var(--accent)) 45%, transparent), var(--bar, var(--accent))); }
+.gv { min-width: 3ch; text-align: right; font-size: var(--fs-7); font-weight: 800; font-variant-numeric: tabular-nums; color: var(--bar, var(--accent)); }
 
 /* Page. */
 .wrap { max-width: 1880px; margin: 0 auto; padding: 0 16px 12px; }
@@ -143,28 +143,31 @@ section { margin-bottom: 10px; }
 
 /* Breakdown popup. */
 dialog { border: 1px solid var(--line); border-radius: var(--rad-4); background: var(--panel); color: var(--ink);
-  padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); }
-dialog::backdrop { background: rgba(0, 0, 0, .55); }
-.dlg-head { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
-.dlg-head h2 { margin-bottom: 2px; }
+  padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: 0 24px 64px rgba(0, 0, 0, .4); }
+dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
+.dlg-head { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--c) 28%, transparent), transparent 75%); }
+.dlg-head .spr { border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 2px var(--c), 0 4px 12px rgba(0, 0, 0, .25); }
+.dlg-head h2 { font-size: var(--fs-7); margin-bottom: 2px; }
 .dlg-head .x { margin-left: auto; align-self: flex-start; font-size: var(--fs-7); line-height: 1; color: var(--muted); border: 0; padding: 2px 4px; }
 .profile { display: grid; grid-template-columns: 170px 1fr; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .profile .gauges { grid-template-columns: auto 1fr 26px; align-self: start; }
 .moves { display: flex; flex-wrap: wrap; gap: 4px; align-content: flex-start; }
 .mv { font-size: var(--fs-2); border-left: 3px solid var(--c); background: var(--track); border-radius: var(--rad-1); padding: 1px 5px; }
 .mv b { font-size: var(--fs-1); color: var(--muted); }
-.dlg-body { padding: 14px 16px; display: grid; gap: 18px; }
-.blk-head { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 10px; font-weight: 600; }
+.dlg-body { padding: 14px 16px; display: grid; gap: 12px; }
+.blk, .card { border: 1px solid var(--line); border-left: 4px solid var(--bar, var(--accent)); border-radius: var(--rad-3); padding: 12px 14px; }
+.blk-head { display: grid; grid-template-columns: 150px 1fr auto; align-items: center; gap: 10px; font-weight: 700; }
 .desc { display: block; margin: 6px 0 0; font-size: var(--fs-4); }
-.formula { font: var(--fs-4)/1.5 var(--mono); margin: 8px 0 6px; }
+.formula { font: var(--fs-4)/1.5 var(--mono); margin: 10px 0 8px; padding: 6px 10px; background: var(--track); border-radius: var(--rad-2); }
 .parts { display: grid; grid-template-columns: auto auto 1fr; gap: 3px 12px; font-size: var(--fs-4); align-items: baseline; }
 .parts > b { font-variant-numeric: tabular-nums; text-align: right; }
 .formula b, .parts > span:first-child, .parts > .k { font-weight: 700; }
 .note, .vs, .mini .lbl, .dlg-foot { color: var(--muted); font-size: var(--fs-3); }
 .vs { margin-top: 6px; }
 .mini { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: center; font-size: var(--fs-4); margin-top: 6px; }
-.mini .lbl { grid-column: 1 / -1; margin-top: 4px; }
-.dlg-foot { padding: 10px 16px; border-top: 1px solid var(--line); }
+.mini .lbl { grid-column: 1 / -1; margin-top: 6px; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.dlg-foot { padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
 
 @media (max-width: 1100px) { .portraits { grid-template-columns: repeat(5, 1fr); } }
 @media (max-width: 640px) { .portraits { grid-template-columns: repeat(2, 1fr); } }
@@ -233,7 +236,7 @@ const I18N = {
     locale: "fr-FR", pct: " %",
     tabs: { overall: "Général", bosses: "Boss", biomes: "Souterrain", tower: "Tour" },
     short: { o: "OFF", d: "DÉF", s: "VIT", bosses: "BOSS", biomes: "SOUT", tower: "TOUR" },
-    grade: { o: "Offensive", d: "Défensive", s: "Vitesse" },
+    grade: { o: "Puissance offensive", d: "Puissance défensive", s: "Vitesse" },
     types: { Normal: "Normal", Fire: "Feu", Water: "Eau", Grass: "Plante", Electric: "Électrik", Ice: "Glace", Fighting: "Combat",
       Poison: "Poison", Ground: "Sol", Flying: "Vol", Psychic: "Psy", Bug: "Insecte", Rock: "Roche", Ghost: "Spectre",
       Dragon: "Dragon", Dark: "Ténèbres", Steel: "Acier", Fairy: "Fée" },
@@ -249,7 +252,7 @@ const I18N = {
       built: d => `Données du ${d}`, type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres",
       prev: "Précédent", next: "Suivant", close: "Fermer",
       help: "Les notes vont de 0 à 200 face à tous les Pokémon du même combat (100 = la médiane), donc les filtres ne les changent pas. " +
-        "Score = moyenne de l'offensive et de la défensive (Tour : et de la vitesse) ; le top d'un onglet = score moyen sur tous ses boss ou biomes ; " +
+        "Score = moyenne des puissances offensive et défensive (Tour : et de la vitesse) ; le top d'un onglet = score moyen sur tous ses boss ou biomes ; " +
         "Général = moyenne des scores Boss, Souterrain et Tour. Sprites du site du jeu.",
     },
     top: n => `Top ${n}`, more: n => `Afficher ${n} de plus`, less: n => `Afficher ${n} de moins`, empty: "Aucun Pokémon ne correspond à ces filtres.",
@@ -304,7 +307,7 @@ const I18N = {
     locale: "en-GB", pct: "%",
     tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", tower: "Tower" },
     short: { o: "OFF", d: "DEF", s: "SPD", bosses: "BOSS", biomes: "UNDER", tower: "TOWER" },
-    grade: { o: "Offense", d: "Defense", s: "Speed" },
+    grade: { o: "Offensive score", d: "Defensive score", s: "Speed" },
     types: Object.fromEntries(Object.keys(TYPE_COLORS).map(t => [t, t])),
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary" },
     regions: { Kanto: "Kanto", Johto: "Johto", Hoenn: "Hoenn", Sinnoh: "Sinnoh", Unys: "Unova" },
@@ -318,7 +321,7 @@ const I18N = {
       built: d => `Data built ${d}`, type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters",
       prev: "Previous", next: "Next", close: "Close",
       help: "Grades are 0–200 against every Pokémon in the same fight (100 = the median), so filters don't change them. " +
-        "Score = mean of offense and defense (Tower: and speed); a tab's top = mean score over all its bosses or biomes; " +
+        "Score = mean of the offensive and defensive scores (Tower: and speed); a tab's top = mean score over all its bosses or biomes; " +
         "Overall = mean of the Bosses, Underground and Tower scores. Sprites from the game's site.",
     },
     top: n => `Top ${n}`, more: n => `Show ${n} more`, less: n => `Show ${n} fewer`, empty: "No Pokémon match these filters.",
@@ -525,11 +528,11 @@ $("pager").onclick = e => { const d = e.target.closest("[data-d]"); if (d) { sta
 
 // Breakdown popup: each grade with its formula, colored parts and their values.
 const tok = (c, s) => `<b class="c${c}">${s}</b>`;
-const gbar = (cls, v) => `<div class="bar ${cls}"><i style="width:${v / 2}%"></i><span>${nf(v)}</span></div>`;  // Grades are 0–200.
+const gbar = v => `<div class="bar"><i style="width:${v / 2}%"></i></div><b class="gv">${nf(v)}</b>`;  // Grades are 0–200.
 
 // rows: [color, name, value, note]; x/med: the raw score and the roster median, formatted.
 function block(label, desc, cls, grade, formula, rows, x, med, extra = "") {
-  return `<div><div class="blk-head">${label}${gbar(cls, grade)}</div><p class="desc">${desc}</p>` +
+  return `<div class="blk ${cls}"><div class="blk-head">${label}${gbar(grade)}</div><p class="desc">${desc}</p>` +
     (formula ? `<div class="formula">${formula}</div>` : "") +
     `<div class="parts">${rows.map(([c, n, v, note]) => `<span class="c${c}">${n}</span><b>${v}</b><span class="note">${note}</span>`).join("")}</div>` +
     (x ? `<div class="vs">x = ${x} · ${T.median} ${med}</div>` : "") + extra + `</div>`;
@@ -587,7 +590,7 @@ function poolBody(m, i, ctx, where) {
 function fieldsBody(i) {
   return {
     ctx: T.fields.ctx,
-    body: FIELDS.map(f => `<button class="card" data-tab="${f}"><span class="blk-head">${T.tabs[f]}${gbar("f-" + f, TABS[f].score[i])}</span>` +
+    body: FIELDS.map(f => `<button class="card f-${f}" data-tab="${f}"><span class="blk-head">${T.tabs[f]}${gbar(TABS[f].score[i])}</span>` +
       `<span class="desc">${cap(T.sub[f]())}.</span></button>`).join("") + `<div class="vs">${T.fields.click}</div>`,
   };
 }
@@ -603,7 +606,7 @@ function meanBody(tab, i) {
   const n = Math.min(5, Math.floor(scores.length / 2));
   return {
     ctx: t.ctx(scores.length, many),
-    body: `<div><div class="blk-head">${T.score}${gbar("", value(tab.grades, i))}</div><p class="desc">${t.desc(one)}</p>` +
+    body: `<div class="blk"><div class="blk-head">${T.score}${gbar(value(tab.grades, i))}</div><p class="desc">${t.desc(one)}</p>` +
       `<div class="mini"><span class="lbl">${t.best(many)}</span>${scores.slice(0, n).map(line).join("")}` +
       `<span class="lbl">${t.worst(many)}</span>${scores.slice(-n).reverse().map(line).join("")}</div>` +
       `<div class="vs">${t.click}</div></div>`,
@@ -613,7 +616,7 @@ function meanBody(tab, i) {
 // The Pokémon itself: level-100 stats and its moves in learn order.
 const STAT_MAX = Math.max(...mons.flatMap(p => p.stats));
 function profile(p) {
-  const stats = p.stats.map((v, k) => `<span class="l">${T.stats[k]}</span><div class="g"><i style="width:${100 * v / STAT_MAX}%"></i></div><b>${v}</b>`).join("");
+  const stats = p.stats.map((v, k) => `<span class="l">${T.stats[k]}</span><div class="g"><i style="width:${100 * v / STAT_MAX}%;--bar:hsl(${Math.min(140, 220 * v / STAT_MAX)} 60% 48%)"></i></div><b>${v}</b>`).join("");
   const moves = p.mv.map(j => {
     const [type, power, cat, st, chance, acc] = D.mdata[j];
     const tip = T.move(T.types[type], T.categories[cat], power, Math.round(acc * 100), st && `${T.status[st]} ${Math.round(chance * 100)}${T.pct}`);
@@ -632,7 +635,7 @@ function openDetail(i, mi) {
     : state.tab === "bosses" ? bossBody(tab.list[mi], i)
     : poolBody(tab.list[mi], i, T.pool.biomeCtx(esc(tab.list[mi].name), K.fights + 1), T.pool.inBiome);
   const back = mi != null && tab.list.length;
-  $("dlg").innerHTML = `<div class="dlg-head">${sprite(p, 56)}<div><h2>${esc(p.name)} ${chips(p.types)}</h2>` +
+  $("dlg").innerHTML = `<div class="dlg-head" data-r="${p.rarity}">${sprite(p, 56)}<div><h2>${esc(p.name)} ${chips(p.types)}</h2>` +
     `<div class="muted">${back ? `<button class="link" data-back>${T.back}</button> · ` : ""}${d.ctx}</div></div>` +
     `<button class="x" aria-label="${T.ui.close}" title="${T.ui.close}" data-close>×</button></div>${profile(p)}<div class="dlg-body">${d.body}</div>` +
     `<div class="dlg-foot">${T.foot(mons.length)}</div>`;

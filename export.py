@@ -1,4 +1,4 @@
-"""Precompute every ranking into web/scores.js for web/index.html (run scrape.py first).
+"""Precompute every ranking into docs/scores.js for docs/index.html (run scrape.py first).
 
   uv run export.py
 Opens with file://, no server: the data is a script, not a fetched JSON.
@@ -98,7 +98,7 @@ def main() -> None:
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
         "bosses": bosses, "biomes": biomes, "tower": tower,
     }
-    out = ROOT / "web" / "scores.js"
+    out = ROOT / "docs" / "scores.js"
     out.write_text("window.SCORES = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",
                    encoding="utf-8")
     print(f"{out} ({out.stat().st_size // 1024} KB, {time.time() - start:.0f}s)")
