@@ -7,6 +7,7 @@ Besides grades, it exports each score's formula parts for the page's breakdown p
 
 import json
 import time
+import tomllib
 from datetime import date
 from pathlib import Path
 
@@ -49,7 +50,7 @@ def main() -> None:
         info = data.boss_info[boss.id]
         scores = [sc.boss_scores(c, boss, info) for c in roster]
         bosses.append({"id": boss.id, "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
-                       "counter": info.counter and info.counter.name, "burst": info.burst and info.burst.name,
+                       "counter": mv(info.counter and info.counter.name), "burst": mv(info.burst and info.burst.name),
                        **grades(scores),
                        # [best move, hit share, [status moves], share of turns on them, offense,
                        #  targeted move, damage, counter move, damage, burst move, damage, defense,
@@ -79,11 +80,12 @@ def main() -> None:
 
     payload = {
         "built": date.today().isoformat(),
+        "version": tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"],
         # Game constants shown in the formulas.
-        "k": {"use": sc.STATUS_MOVE_CHANCE, "tick": sc.BOSS_STATUS_TICK, "turns": sc.BOSS_STATUS_TURNS,
-              "resist": sc.ELITE_RESIST, "team": sc.BOSS_TEAM, "counter": sc.COUNTER_MULT,
-              "burst": sc.BOSS_TEAM / sc.RAGE_HITS * sc.BURST_MULT, "guard": sc.GUARD_STAT_MULT,
-              "block": sc.PARA_BLOCK, "self": sc.CONFUSION_SELF_HIT},
+        "k": {"use": sc.STATUS_MOVE_CHANCE, "tick": sc.BOSS_STATUS_TICK, "team": sc.BOSS_TEAM,
+              "counter": sc.COUNTER_MULT, "rage": sc.RAGE_HITS, "burst": sc.BOSS_TEAM / sc.RAGE_HITS * sc.BURST_MULT,
+              "guard": sc.GUARD_STAT_MULT, "fights": sc.FIGHTS_PER_GUARD, "block": sc.PARA_BLOCK,
+              "self": sc.CONFUSION_SELF_HIT},
         "pokemon": [{"id": p.id, "name": p.name, "dex": raw[p.id]["dex"], "box": raw[p.id]["sprite_bounds"],
                      "types": p.types, "rarity": p.rarity, "hp": round(p.combat_stats().hp), "shiny": p.shiny_eligible,
                      "stats": [round(v) for v in vars(p.stats).values()],  # Level 100, before the shiny bonus.

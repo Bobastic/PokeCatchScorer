@@ -232,9 +232,9 @@ class ScoringTests(unittest.TestCase):
         scores = [boss_scores(candidate, boss) for candidate in (first, second)]
         grades = normalize_scores(scores)
         self.assertGreater(grades[0].offense, grades[1].offense)
-        self.assertTrue(all(0 <= grade.offense <= 100 and 0 <= grade.defense <= 100
+        self.assertTrue(all(0 <= grade.offense <= 200 and 0 <= grade.defense <= 200
                             and grade.speed is None for grade in grades))
-        self.assertEqual(normalize_scores(scores[:1])[0].offense, 50)
+        self.assertEqual(normalize_scores(scores[:1])[0].offense, 100)
 
     def test_tower_opponents_are_non_shiny_and_speed_is_separate(self):
         candidate = pokemon("Fast", ("Water",), (ELECTRIC,), speed=120)

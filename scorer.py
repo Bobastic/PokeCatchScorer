@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
 from itertools import combinations
-from math import exp, inf, isinf, log
+from math import exp, inf, isinf, log, log2
 from statistics import median
 
 
@@ -62,7 +62,7 @@ class Move:
 class Pokemon:
     id: str
     name: str
-    types: tuple[str, ...]  # Order matters for the boss pulse.
+    types: tuple[str, ...]  # Game order.
     stats: Stats  # Level-100 stats before any shiny bonus.
     moves: tuple[Move, ...]
     rarity: str
@@ -114,7 +114,7 @@ class PoolScores:
 
 @dataclass(frozen=True)
 class Grades:
-    offense: float  # 0–100 relative to this mode/matchup's unfiltered roster.
+    offense: float  # 0–200 relative to this mode/matchup's unfiltered roster.
     defense: float
     speed: float | None = None
 
@@ -156,12 +156,16 @@ def damage(attacker: Pokemon, defender: Pokemon, move: Move, *,
     ) * move.accuracy
 
 
-def best_damage(attacker: Pokemon, defender: Pokemon, *,
-                attacker_candidate: bool = True, defender_candidate: bool = True) -> float:
-    return max((damage(attacker, defender, move,
-                       attacker_candidate=attacker_candidate,
-                       defender_candidate=defender_candidate)
-                for move in attacker.moves), default=0.0)
+def best_attack(attacker: Pokemon, defender: Pokemon, **flags) -> tuple[Move | None, float]:
+    """The battle AI's pick: the move with the highest expected damage, and that damage.
+    (None, 0) when no move can hurt the defender: a 0-damage move triggers no effect either."""
+    dealt, move = max(((damage(attacker, defender, m, **flags), m) for m in attacker.moves),
+                      key=lambda pair: pair[0], default=(0.0, None))
+    return (move, dealt) if dealt else (None, 0.0)
+
+
+def best_damage(attacker: Pokemon, defender: Pokemon, **flags) -> float:
+    return best_attack(attacker, defender, **flags)[1]
 
 
 def defensive_index(hp: float, incoming: float) -> float:
@@ -250,7 +254,6 @@ def status_rates(attacker: Pokemon, target: Pokemon, best: Move | None,
     return tuple(dict.fromkeys(m for m in (free, major, confuse) if m)), rates
 
 
-
 def rounds_to_ko(hit: float, rates: Callable | None = None) -> float:
     """Expected rounds until expected damage reaches the target's HP (all in fractions of
     HP), with status_rates' rates: status-move turns deal no damage; a major status lasts 5
@@ -291,11 +294,6 @@ def boss_hp(boss: Pokemon, info: BossInfo) -> float:
     return battle_hp(boss, zone=True) * (1 + BOSS_HP_PER_ALLY * (BOSS_TEAM - 1)) * info.hp
 
 
-def _best_move(attacker: Pokemon, defender: Pokemon, **flags) -> Move | None:
-    flags = flags or {"attacker_candidate": False}
-    return max(attacker.moves, default=None, key=lambda m: damage(attacker, defender, m, **flags))
-
-
 def default_counter(boss: Pokemon, target: Pokemon) -> Move | None:
     """Counter move when the zone defines none (game: Ws, the zone-fight rule)."""
     # ponytail: ties in power are broken by learnset order, which may differ from the game's.
@@ -303,7 +301,7 @@ def default_counter(boss: Pokemon, target: Pokemon) -> Move | None:
     stab = sorted((m for m in hits if m.type in boss.types), key=lambda m: m.power)
     if stab:  # Lower-median-power STAB move.
         return stab[(len(stab) - 1) // 2]
-    best = _best_move(boss, target)  # Weakest other move, coverage first.
+    best, _ = best_attack(boss, target, attacker_candidate=False)  # Weakest other move, coverage first.
     others = [m for m in hits if m is not best]
     coverage = [m for m in others if m.type not in boss.types]
     return min(coverage or others, key=lambda m: m.power, default=best)
@@ -323,8 +321,8 @@ def boss_scores(candidate: Pokemon, boss: Pokemon, info: BossInfo = BossInfo()) 
     attack, one counter per team hit, a burst every 8 hits. A sleeping/frozen boss skips its
     attack and counters, a paralysed one 1 in 5 counters, a confused one hits itself instead
     of 1 in 3 attacks (only this candidate's own statuses: teammates' are unknown)."""
-    hit = MEAN_ROLL * best_damage(candidate, boss, defender_candidate=False) / boss_hp(boss, info)
-    best = _best_move(candidate, boss, defender_candidate=False)
+    best, dealt = best_attack(candidate, boss, defender_candidate=False)
+    hit = MEAN_ROLL * dealt / boss_hp(boss, info)
     moves, rates = status_rates(candidate, boss, best, ELITE_RESIST)
     held = confused = 0.0
     if any(rates(0, 0)):
@@ -338,14 +336,13 @@ def boss_scores(candidate: Pokemon, boss: Pokemon, info: BossInfo = BossInfo()) 
     lock = rates(held, confused, LOCK)[1] * REPEAT_RESIST
     para, lock = steady(para, PARA_TURNS), LOCK_TURNS * lock / (1 + (LOCK_TURNS + LOCK_COOLDOWN) * lock)
 
-    targeted = best_damage(boss, candidate, attacker_candidate=False)
-    targeted_move = _best_move(boss, candidate)
+    targeted_move, targeted = best_attack(boss, candidate, attacker_candidate=False)
     counter_move = info.counter or default_counter(boss, candidate)
     counter = damage(boss, candidate, counter_move, attacker_candidate=False) if counter_move else 0.0
     # Without a zone burst move, the game uses the best move against the whole team; like
     # the game's own estimate, we use the best move against this candidate.
     burst = damage(boss, candidate, info.burst, attacker_candidate=False) if info.burst else targeted
-    per_round = ((1 - lock - CONFUSION_SELF_HIT * confused) * targeted / BOSS_TEAM
+    per_round = ((1 - lock) * (1 - CONFUSION_SELF_HIT * confused) * targeted / BOSS_TEAM
                  + (1 - lock - PARA_BLOCK * para) * COUNTER_MULT * counter
                  + BOSS_TEAM / RAGE_HITS * BURST_MULT * burst)
     name = lambda m: m and m.name
@@ -369,9 +366,9 @@ def _pool_scores(candidate: Pokemon, opponents: list[Pokemon], *,
     # arithmetic mean lets the bad one dominate, favouring all-neutral types such as Normal).
     each_rounds, each_damage = [], []
     for w, o in zip(weights, opponents):
-        hit = MEAN_ROLL * best_damage(candidate, o, defender_candidate=False) / battle_hp(o)
-        _, rates = status_rates(candidate, o, _best_move(candidate, o, defender_candidate=False))
-        each_rounds.append(rounds_to_ko(hit, rates))
+        best, dealt = best_attack(candidate, o, defender_candidate=False)
+        _, rates = status_rates(candidate, o, best)
+        each_rounds.append(rounds_to_ko(MEAN_ROLL * dealt / battle_hp(o), rates))
         each_damage.append(best_damage(o, candidate, attacker_candidate=False))
     geomean = lambda values: exp(sum(w * log(v) for w, v in zip(weights, values)))
     rounds = geomean(min(r, MAX_ROUNDS) for r in each_rounds)  # Can't hurt it: the game's round limit.
@@ -382,9 +379,8 @@ def _pool_scores(candidate: Pokemon, opponents: list[Pokemon], *,
     own_stats = candidate.combat_stats()
     speed = None
     if with_speed:
-        speed = sum(w * ((own_stats.speed > opponent.combat_stats(candidate=False).speed)
-                         + 0.5 * (own_stats.speed == opponent.combat_stats(candidate=False).speed))
-                    for w, opponent in zip(weights, opponents))
+        rival = [o.combat_stats(candidate=False).speed for o in opponents]
+        speed = sum(w * ((own_stats.speed > v) + 0.5 * (own_stats.speed == v)) for w, v in zip(weights, rival))
     return PoolScores(offense, defensive_index(own_stats.hp, incoming),
                       len(opponents), speed, rounds, incoming, top3(each_rounds), top3(each_damage))
 
@@ -461,17 +457,20 @@ def tower_scores(candidate: Pokemon, opponents: list[Pokemon],
 
 
 def roster_median(values: list[float]) -> float | None:
-    """The grade-50 point: median of the positive finite values."""
+    """The grade-100 point: median of the positive finite values."""
     positive = [value for value in values if 0 < value < inf]
     return median(positive) if positive else None
 
 
+GRADE_K = log2(3)  # Twice the median grades 150, half of it 50.
+
+
 def _normalize(values: list[float]) -> list[float]:
-    """Map each index to 0–100 using the positive finite roster median as 50."""
+    """Map each index to 0–200: 200·xᵏ / (xᵏ + medianᵏ), the positive finite roster median grading 100."""
     midpoint = roster_median(values)
     if midpoint is None:
-        return [100.0 if isinf(value) else 0.0 for value in values]
-    return [100.0 if isinf(value) else 100 * value / (value + midpoint)
+        return [200.0 if isinf(value) else 0.0 for value in values]
+    return [200.0 if isinf(value) else 200 / (1 + (midpoint / value) ** GRADE_K) if value else 0.0
             for value in values]
 
 
