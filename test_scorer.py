@@ -56,7 +56,28 @@ class StatusTests(unittest.TestCase):
         self.assertIs(status_rates(user, ground, None)[0], TOXIC)
         move, use, rate = status_rates(user, steel, None)
         self.assertIs(move, THUNDER_WAVE)
-        self.assertAlmostEqual(rate, 0.3 * 0.75)
+        self.assertAlmostEqual(rate(), 0.3 * 0.75)
+        self.assertEqual(rate({"burn", "poison"}), 0)  # Paralysis deals no damage.
+
+    def test_paralysis_only_costs_attack_turns(self):
+        pound = Move("Pound", "Normal", 10, "physical")
+        user = pokemon("User", ("Electric",), (pound, THUNDER_WAVE))
+        plain = pokemon("Plain", ("Electric",), (pound,))
+        boss = pokemon("Boss", ("Water",), (PSYCHIC,), legendary=True)
+        self.assertLess(boss_scores(user, boss).offense, boss_scores(plain, boss).offense)
+        self.assertGreater(rounds_to_ko(0.02, 0.3, 0.225, 0), rounds_to_ko(0.02, 0, 0))
+
+    def test_boss_paralysis_and_sleep_credit_defense(self):
+        pound = Move("Pound", "Normal", 10, "physical")
+        spore = Move("Spore", "Grass", 0, "status", 1.0, "sleep", 1.0)
+        plain = pokemon("Plain", ("Electric",), (pound,))
+        para = pokemon("Para", ("Electric",), (pound, THUNDER_WAVE))
+        sleep = pokemon("Sleep", ("Electric",), (pound, spore))
+        boss = pokemon("Boss", ("Water",), (PSYCHIC,), legendary=True)
+        base = boss_scores(plain, boss).defense
+        self.assertGreater(boss_scores(para, boss).defense, base)
+        self.assertGreater(boss_scores(sleep, boss).defense, boss_scores(para, boss).defense)
+        self.assertLess(boss_scores(sleep, boss).defense, 1.2 * base)  # A bit, not a lot.
 
     def test_boss_status_raises_offense_unless_immune(self):
         pound = Move("Pound", "Normal", 10, "physical")

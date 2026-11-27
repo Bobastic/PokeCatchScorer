@@ -11,13 +11,15 @@ uv run rank.py tower --floor 140 --rarity common   # tower floor 140 (opponents 
 uv run python -m unittest -v test_scorer
 ```
 
+**Web page**: `uv run export.py` (~1 min) precomputes every ranking into `web/scores.js` (gitignored), then open `web/index.html` directly in a browser. It has three tabs (Bosses, Underground, Tower). Each shows an overall top 10 (the mean grade over every boss or biome; the tower's single ranking at base stats), then a top 10 per boss or biome. Rarity and type are toggle tags: selected rarities are combined, and a Pokémon matches if it has any selected type. Sort by score, offense, defense or (tower) speed. Click a Pokémon for its breakdown: each grade's formula with its parts colored and their values (moves, damage, status chances, slowest KOs, hardest hitters); from the overall ranking, its best and worst bosses or biomes. The view is kept in the URL hash, so it can be bookmarked. Sprites load from the game's site, cropped with its `SPRITE_BOUNDS`.
+
 `rank.py` options: `--rarity common|uncommon|rare|legendary`, `--type <Type>`, `--top N`, `--sort offense|defense|sum|speed` and `--floor N` (tower). In boss rankings, `+Toxik` after a name is the status move the AI uses against that boss. Ids are the English slugs (`mewtwo`, `rotom-heat`, `kyurem-black`); names are the game's French ones.
 
 ## Data (`scrape.py`)
 
 `scrape.py` downloads the game's public bundle from its CDN (no account, no game API) and **parses** its data literals without executing any game code. It then writes `data/pokemon.json`, `moves.json`, `biomes.json` and `bosses.json`; `data/` is gitignored, so regenerate it after game updates. The game's rarity and learnset rules are ported from the bundle, and `scrape.py` asserts a few constants (type chart, shiny bonus, guard and boss rules) so a game change fails loudly instead of silently.
 
-- `pokemon.json`: `id`, French `name`, `dex` number, ordered `types`, six `base_stats`, `rarity`, `shiny_eligible`, `underground` (can be an underground/tower opponent) and the list of move ids available at level 100 (no four-move cap): damaging moves, then the status moves the AI can use, in the game's learn order (the AI uses the last one that works on the target). Forms are independent records.
+- `pokemon.json`: `id`, French `name`, `dex` number, ordered `types`, six `base_stats`, `rarity`, `shiny_eligible`, `underground` (can be an underground/tower opponent) and the list of move ids available at level 100 (no four-move cap): damaging moves, then the status moves the AI can use, in the game's learn order (the AI uses the last one that works on the target). `sprite_bounds` is the sprite's content box, for the web page. Forms are independent records.
 - `moves.json`: `id`, French `name`, `type`, `category`, battle `power`, the game's `accuracy` (0–1), and `status`/`status_chance` for moves with an effect (capped like the game: 30% for damaging moves, 75% for status moves and signatures; a status move's chance is its accuracy).
 - `biomes.json`: `id`, French `name`, theme `types` and the `guards` pool.
 - `bosses.json`: boss `id`, its elite-5 `hp` multiplier, and the zone's fixed `counter`/`burst` move when it has one.

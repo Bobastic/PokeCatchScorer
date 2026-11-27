@@ -417,6 +417,8 @@ def build(src: str):
         return damaging, status
 
     category = {"phys": "physical", "spec": "special"}
+    # Sprite content box [x1, y1, x2, y2] in the 68x56 sprite, for cropping (web page only).
+    bounds = literal_after(src, "a.SPRITE_BOUNDS=")
     out_pokemon, used = [], set()
     for p in dex_list:
         if p.get("unique"):
@@ -443,6 +445,7 @@ def build(src: str):
                             and not any(e["to"] <= MAX_DEX and e["to"] in dex
                                         for e in evolutions.get(p["id"], []))),
             "moves": mv + st,  # status moves last, in the game's learn order
+            "sprite_bounds": bounds.get(f"assets/pokemon/{p['id']}.png"),
         })
     # Bosses: the elite tier-5 fight of every legendary zone and roaming legendary (a.LegendZones
     # ZONES / ROAM_ZONES). Elite fights are zone fights; eliteKnobs(): hp = zone hp x ELITE.HP.

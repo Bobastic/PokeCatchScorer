@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PokeCatch Scorer</title>
+<style>
+:root {
+  --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc;
+  --accent: #d6453d; --accent-ink: #ffffff; --bar-o: #e0713b; --bar-d: #3d7bd6; --bar-s: #3aa676;
+  --row-hover: #faf8f3; --track: #efede7;
+  --r-common: #c4c4c8; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800;
+  --c0: #d4602a; --c1: #8a55d0; --c2: #23935f; --c3: #2f6fcf; --c4: #c2417a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #141416; --panel: #1d1d21; --ink: #ecebe8; --muted: #9a9aa2; --line: #2e2e34;
+    --accent: #e25a50; --bar-o: #e8854f; --bar-d: #5b93e6; --bar-s: #4cbc8a; --row-hover: #24242a; --track: #26262c;
+    --r-common: #f2f2f2;
+    --c0: #f08a55; --c1: #b48cf0; --c2: #52c690; --c3: #6aa0f0; --c4: #f07ab0;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 16px; }
+header.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+h2 { font-size: 16px; margin: 0; }
+.muted { color: var(--muted); font-size: 12px; }
+nav { display: flex; gap: 4px; margin: 14px 0 12px; border-bottom: 1px solid var(--line); }
+nav button { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600;
+  padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+nav button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
+
+/* Filters: toggle tags; none selected = no filter. */
+.filters { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 18px; }
+.filters .lbl { color: var(--muted); font-size: 12px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.tag { --c: var(--accent); font: inherit; font-size: 12px; font-weight: 600; color: var(--ink); background: none;
+  border: 1.5px solid color-mix(in srgb, var(--c) 70%, transparent); border-radius: 999px; padding: 3px 10px; cursor: pointer; }
+.tag:hover { background: color-mix(in srgb, var(--c) 15%, transparent); }
+.tag[aria-pressed="true"] { background: var(--c); border-color: var(--c); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.tag[data-v="common"][aria-pressed="true"] { color: #1d1d1f; text-shadow: none; }
+.link { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 3px 4px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; background: none; font: inherit; font-size: 12px; color: var(--muted); padding: 4px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+
+section { margin-bottom: 26px; }
+.sec-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 2px 8px; }
+
+/* Overall top: portrait cards. */
+.portraits { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
+.pc { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
+  background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--rc); border-radius: 12px; padding: 6px 10px 10px; }
+.pc:hover { background: var(--row-hover); }
+.pc .rk { position: absolute; top: 5px; left: 9px; font-size: 13px; font-weight: 700; color: var(--muted); }
+.pc .sc { position: absolute; top: 6px; right: 8px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums;
+  background: var(--rc); color: #fff; text-shadow: 0 1px 1px rgba(0,0,0,.35); border-radius: 6px; padding: 1px 7px; }
+.pc[data-r="common"] .sc, .pc[data-r="legendary"] .sc { color: #1d1d1f; text-shadow: none; }
+.pc .name { font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc .chips { display: flex; gap: 3px; } .pc .chip { margin: 0; font-size: 10px; padding: 0 5px; }
+.gauges { width: 100%; display: grid; grid-template-columns: auto 1fr 18px; gap: 3px 6px; align-items: center; margin-top: 4px; }
+.gauges .l { font-size: 10px; font-weight: 700; color: var(--muted); letter-spacing: .04em; }
+.gauges .l.on, .gauges .on + .g + b { color: var(--ink); }
+.gauges b { font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
+.g { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.g i { display: block; height: 100%; border-radius: 3px; }
+.g.t i { background: var(--muted); } .g.o i { background: var(--bar-o); } .g.d i { background: var(--bar-d); } .g.s i { background: var(--bar-s); }
+.rd { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--rc); margin-right: 5px; vertical-align: 1px; }
+
+/* Popup bars. */
+.name { font-weight: 600; }
+.bar { position: relative; height: 22px; border-radius: 4px; overflow: hidden; background: var(--track); }
+.bar i { position: absolute; inset: 0 auto 0 0; opacity: .35; }
+.bar span { position: relative; display: block; padding: 0 6px; line-height: 22px; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
+.o i { background: var(--bar-o); } .d i { background: var(--bar-d); } .s i { background: var(--bar-s); } .t i { background: var(--ink); opacity: .16; }
+.more { display: block; margin: 8px auto 0; border: 0; background: none; color: var(--accent);
+  font: inherit; font-weight: 600; padding: 6px 10px; cursor: pointer; }
+.more[hidden] { display: none; }
+.empty { grid-column: 1 / -1; padding: 20px; text-align: center; color: var(--muted); }
+
+/* Per-boss / per-biome cards. */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.box > header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.box h3 { font-size: 14px; margin: 0; }
+.box ol { list-style: none; margin: 0; padding: 4px 0; }
+.box li { display: grid; grid-template-columns: 22px 32px 1fr auto; align-items: center; gap: 6px; padding: 1px 12px; }
+.box li:hover { background: var(--row-hover); }
+.box li .n { color: var(--muted); font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.box li .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.box li .st { color: var(--muted); font-size: 11px; margin-left: 4px; font-weight: 400; }
+.pill { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 12px; border-radius: 4px; padding: 1px 6px; background: var(--track); }
+
+.chip { display: inline-block; color: #fff; font-size: 11px; font-weight: 600; border-radius: 4px;
+  padding: 1px 6px; margin-right: 3px; text-shadow: 0 1px 1px rgba(0,0,0,.35); }
+.spr { flex: none; display: flex; align-items: center; justify-content: center; }
+.spr span { image-rendering: pixelated; background-repeat: no-repeat; }
+footer { color: var(--muted); font-size: 12px; margin: 14px 2px; }
+[data-i] { cursor: pointer; }
+
+/* Breakdown popup. */
+dialog { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); color: var(--ink);
+  padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); }
+dialog::backdrop { background: rgba(0, 0, 0, .55); }
+.dlg-head { display: flex; gap: 10px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.dlg-head h2 { margin-bottom: 2px; }
+.dlg-head .x { margin-left: auto; align-self: flex-start; font-size: 20px; line-height: 1; color: var(--muted);
+  background: none; border: 0; cursor: pointer; padding: 2px 4px; }
+.dlg-body { padding: 14px 16px; display: grid; gap: 18px; }
+.blk-head { display: grid; grid-template-columns: 76px 1fr; align-items: center; gap: 10px; font-weight: 600; }
+.formula { font: 13px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; margin: 8px 0 6px; }
+.parts { display: grid; grid-template-columns: auto auto 1fr; gap: 3px 12px; font-size: 13px; align-items: baseline; }
+.parts > b { font-variant-numeric: tabular-nums; text-align: right; }
+.note { color: var(--muted); font-size: 12px; }
+.c0 { color: var(--c0); } .c1 { color: var(--c1); } .c2 { color: var(--c2); } .c3 { color: var(--c3); } .c4 { color: var(--c4); }
+.formula b, .parts > span:first-child, .parts > .k { font-weight: 700; }
+.desc { margin: 6px 0 0; font-size: 13px; }
+.vs { margin-top: 6px; font-size: 12px; color: var(--muted); }
+.mini { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: center; font-size: 13px; margin-top: 6px; }
+.mini .lbl { grid-column: 1 / -1; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.mini [data-m] { cursor: pointer; }
+.badge { font-size: 10px; font-weight: 700; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+.dlg-foot { padding: 10px 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.back { font: inherit; font-size: 12px; color: var(--accent); background: none; border: 0; cursor: pointer; padding: 0; }
+@media (max-width: 640px) {
+  .hide-sm { display: none; }
+  .portraits { grid-template-columns: repeat(2, 1fr); }
+  .filters { grid-template-columns: 1fr; gap: 4px; }
+  .filters .lbl { margin-top: 6px; }
+  .grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>PokeCatch Scorer</h1>
+    <span class="muted" id="built"></span>
+  </header>
+  <nav role="tablist">
+    <button role="tab" data-tab="bosses">Bosses</button>
+    <button role="tab" data-tab="biomes">Underground</button>
+    <button role="tab" data-tab="tower">Tower</button>
+  </nav>
+  <div class="filters">
+    <span class="lbl">Rarity</span><div class="tags" id="rarity"></div>
+    <span class="lbl">Type</span><div class="tags" id="types"></div>
+    <span class="lbl">Sort by</span><div class="tags"><div class="seg" id="sort"></div><button class="link" id="clear">Clear filters</button></div>
+  </div>
+  <section>
+    <div class="sec-head"><h2 id="overall-title"></h2><span class="muted" id="overall-sub"></span></div>
+    <div class="portraits" id="rows"></div>
+    <button class="more" id="more"></button>
+  </section>
+  <section id="detail-sec">
+    <div class="sec-head"><h2 id="detail-title"></h2><span class="muted" id="detail-sub"></span></div>
+    <div class="grid" id="detail"></div>
+  </section>
+  <footer>Grades are 0–100 against every Pokémon in that fight (50 = roster median), so filters don't change them.
+    Score = mean of offense and defense; overall = mean grade over every boss or biome. Sprites from the game's site.</footer>
+</div>
+<dialog id="dlg"></dialog>
+<script src="scores.js"></script>
+<script>
+const D = window.SCORES;
+// Game names and colors (bundle: a.TYPES).
+const TYPES = {
+  Normal: ["Normal", "#A8A77A"], Fire: ["Feu", "#EE8130"], Water: ["Eau", "#6390F0"], Grass: ["Plante", "#7AC74C"],
+  Electric: ["Électrik", "#F7D02C"], Ice: ["Glace", "#96D9D6"], Fighting: ["Combat", "#C22E28"], Poison: ["Poison", "#A33EA1"],
+  Ground: ["Sol", "#E2BF65"], Flying: ["Vol", "#A98FF3"], Psychic: ["Psy", "#F95587"], Bug: ["Insecte", "#A6B91A"],
+  Rock: ["Roche", "#B6A136"], Ghost: ["Spectre", "#735797"], Dragon: ["Dragon", "#6F35FC"], Dark: ["Ténèbres", "#705746"],
+  Steel: ["Acier", "#B7B7CE"], Fairy: ["Fée", "#D685AD"],
+};
+const RARITIES = { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary" };
+const METRICS = { score: ["Score", "t"], o: ["Offense", "o"], d: ["Defense", "d"], s: ["Speed", "s"] };
+const TOP = 10;
+const mons = D.pokemon, byId = Object.fromEntries(mons.map((p, i) => [p.id, i]));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const chips = types => types.map(t => `<span class="chip" style="background:${TYPES[t][1]}">${TYPES[t][0]}</span>`).join("");
+const $ = id => document.getElementById(id);
+
+// Game sprites are 68x56 with padding: crop to the content box and scale it into a size x size square.
+function sprite(p, size) {
+  const [x1, y1, x2, y2] = p.box, w = x2 - x1 + 1, h = y2 - y1 + 1, k = Math.min(2, size / Math.max(w, h));
+  return `<div class="spr" style="width:${size}px;height:${size}px"><span style="width:${w * k}px;height:${h * k}px;` +
+    `background-image:url(https://pokecatch-online.pages.dev/assets/pokemon/${p.dex}.png);` +
+    `background-size:${68 * k}px ${56 * k}px;background-position:${-x1 * k}px ${-y1 * k}px"></span></div>`;
+}
+
+// Overall = mean grade across a tab's matchups.
+function mean(list) {
+  const out = {};
+  for (const k of ["o", "d", "s"]) if (list[0][k]) out[k] = mons.map((_, i) => list.reduce((a, m) => a + m[k][i], 0) / list.length);
+  return out;
+}
+const TABS = {
+  bosses: {
+    list: D.bosses, overall: mean(D.bosses), title: "Top 10 overall",
+    sub: `mean over all ${D.bosses.length} elite-5 bosses`, detail: "By boss",
+    head: b => {
+      const p = mons[byId[b.id]];
+      const moves = [b.counter && `counter ${b.counter}`, b.burst && `burst ${b.burst}`].filter(Boolean).join(" · ");
+      return `${sprite(p, 40)}<div><h3>${esc(p.name)} ${chips(p.types)}</h3><div class="muted">HP ×${b.hp}${moves ? " · " + esc(moves) : ""}</div></div>`;
+    },
+  },
+  biomes: {
+    list: D.biomes, overall: mean(D.biomes), title: "Top 10 overall",
+    sub: `mean over all ${D.biomes.length} biomes`, detail: "By biome",
+    head: b => `<div><h3>${esc(b.name)} ${chips(b.types)}</h3><div class="muted">${b.opponents} wild opponents · ` +
+      `${b.guards.length} guards</div></div>`,
+  },
+  tower: { list: [], overall: D.tower, title: "Top 10", sub: `${D.tower.opponents} possible opponents, weighted by theme frequency` },
+};
+
+// State lives in the URL hash, so a view can be bookmarked or shared.
+const state = { tab: "bosses", rarity: [], types: [], sort: "score", n: TOP };
+function readHash() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (TABS[h.get("tab")]) state.tab = h.get("tab");
+  state.rarity = (h.get("rarity") || "").split(",").filter(r => RARITIES[r]);
+  state.types = (h.get("types") || "").split(",").filter(t => TYPES[t]);
+  if (METRICS[h.get("sort")]) state.sort = h.get("sort");
+}
+function writeHash() {
+  const h = new URLSearchParams({ tab: state.tab });
+  if (state.rarity.length) h.set("rarity", state.rarity);
+  if (state.types.length) h.set("types", state.types);
+  if (state.sort !== "score") h.set("sort", state.sort);
+  history.replaceState(null, "", "#" + h.toString().replace(/%2C/g, ","));
+}
+
+const value = (m, i) => state.sort === "score" ? (m.o[i] + m.d[i]) / 2 : m[state.sort][i];
+const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
+const SHORT = { score: "SCR", o: "OFF", d: "DEF", s: "SPD" };
+const rc = p => `style="--rc:var(--r-${p.rarity})"`;
+
+function render() {
+  const tab = TABS[state.tab], all = tab.overall;
+  const metrics = Object.keys(METRICS).filter(k => k === "score" || all[k]);
+  if (!metrics.includes(state.sort)) state.sort = "score";
+  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
+  $("rarity").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.rarity.includes(b.dataset.v)));
+  $("types").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.types.includes(b.dataset.v)));
+  $("sort").innerHTML = metrics.map(k => `<button data-v="${k}" aria-pressed="${k === state.sort}">${METRICS[k][0]}</button>`).join("");
+  $("clear").hidden = !state.rarity.length && !state.types.length;
+
+  const ids = mons.map((_, i) => i).filter(i => (!state.rarity.length || state.rarity.includes(mons[i].rarity))
+    && (!state.types.length || mons[i].types.some(t => state.types.includes(t))));
+
+  // Overall top: portrait cards with a gauge per grade.
+  const shown = rank(all, ids);
+  $("overall-title").textContent = tab.title;
+  $("overall-sub").textContent = tab.sub;
+  $("rows").innerHTML = shown.slice(0, state.n).map((i, r) => {
+    const p = mons[i];
+    return `<div class="pc" data-i="${i}" data-r="${p.rarity}" ${rc(p)} title="${RARITIES[p.rarity]}"><span class="rk">${r + 1}</span><span class="sc" title="Score">${Math.round((all.o[i] + all.d[i]) / 2)}</span>${sprite(p, 64)}` +
+      `<span class="name">${esc(p.name)}</span><span class="chips">${chips(p.types)}</span><div class="gauges">` +
+      metrics.filter(k => k !== "score").map(k => {
+        const v = all[k][i];
+        return `<span class="l${k === state.sort ? " on" : ""}">${SHORT[k]}</span><div class="g ${METRICS[k][1]}"><i style="width:${v}%"></i></div><b>${Math.round(v)}</b>`;
+      }).join("") + `</div></div>`;
+  }).join("") || `<div class="empty">No Pokémon match these filters.</div>`;
+  $("more").hidden = shown.length <= state.n;
+  $("more").textContent = `Show ${Math.min(TOP, shown.length - state.n)} more`;
+
+  // Per-boss / per-biome top 10s.
+  $("detail-sec").hidden = !tab.list.length;
+  $("detail-title").textContent = tab.detail || "";
+  $("detail-sub").textContent = tab.list.length ? `top ${TOP} in each, by ${METRICS[state.sort][0].toLowerCase()}` : "";
+  $("detail").innerHTML = ids.length ? tab.list.map((m, mi) => `<article class="box" data-m="${mi}"><header>${tab.head(m)}</header><ol>` +
+    rank(m, ids).slice(0, TOP).map((i, r) => {
+      const p = mons[i], st = state.tab === "bosses" && m.x[i][2] >= 0 ? `<span class="st">+${esc(D.moves[m.x[i][2]])}</span>` : "";
+      return `<li data-i="${i}" title="Offense ${m.o[i].toFixed(1)} · Defense ${m.d[i].toFixed(1)}"><span class="n">${r + 1}</span>${sprite(p, 32)}` +
+        `<span class="who"><span class="rd" ${rc(p)}></span><span class="name">${esc(p.name)}</span>${st}</span><span class="pill">${value(m, i).toFixed(1)}</span></li>`;
+    }).join("") + `</ol></article>`).join("") : "";
+  writeHash();
+}
+
+// Controls.
+$("built").textContent = `Data built ${D.built}`;
+$("rarity").innerHTML = Object.entries(RARITIES).map(([k, v]) => `<button class="tag" data-v="${k}" style="--c:var(--r-${k})">${v}</button>`).join("");
+$("types").innerHTML = Object.entries(TYPES).map(([k, [fr, c]]) => `<button class="tag" data-v="${k}" style="--c:${c}">${fr}</button>`).join("");
+const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
+const set = patch => { Object.assign(state, { n: TOP }, patch); render(); };
+document.querySelector("nav").onclick = e => e.target.dataset.tab && set({ tab: e.target.dataset.tab });
+$("rarity").onclick = e => e.target.dataset.v && set({ rarity: toggle(state.rarity, e.target.dataset.v) });
+$("types").onclick = e => e.target.dataset.v && set({ types: toggle(state.types, e.target.dataset.v) });
+$("sort").onclick = e => e.target.dataset.v && set({ sort: e.target.dataset.v });
+$("clear").onclick = () => set({ rarity: [], types: [] });
+$("more").onclick = () => { state.n += TOP; render(); };
+
+// Breakdown popup: each grade with its formula, colored parts and their values.
+const K = D.k;
+const tok = (c, s) => `<b class="c${c}">${s}</b>`;
+const pct = x => (x * 100).toFixed(x < 0.1 ? 2 : 1) + "%";
+const num = x => x === Infinity ? "∞" : Math.round(x).toLocaleString("fr-FR");
+const dec = x => x === Infinity ? "∞" : x.toFixed(2);
+const move = j => j >= 0 ? esc(D.moves[j]) : "—";
+const gbar = (cls, v) => `<div class="bar ${cls}"><i style="width:${v}%"></i><span>${v.toFixed(1)}</span></div>`;
+
+// rows: [color, name, value, note]; x/med: the raw score and the roster median, formatted.
+function block(label, desc, cls, grade, formula, rows, x, med, extra = "") {
+  return `<div><div class="blk-head">${label}${gbar(cls, grade)}</div><p class="desc">${desc}</p>` +
+    (formula ? `<div class="formula">${formula}</div>` : "") +
+    `<div class="parts">${rows.map(([c, n, v, note]) => `<span class="c${c}">${n}</span><b>${v}</b><span class="note">${note}</span>`).join("")}</div>` +
+    (x ? `<div class="vs">x = ${x} · median ${med}</div>` : "") + extra + `</div>`;
+}
+
+function opponents(label, list, unit) {
+  return `<div class="mini"><span class="lbl">${label}</span>` + list.map(([j, v, guard]) =>
+    `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}${guard ? `<span class="badge">GUARD ×${K.guard}</span>` : ""}</span><b>${unit === "dmg" ? num(v) : v === Infinity ? "∞" : v.toFixed(1)} ${unit}</b>`
+  ).join("") + `</div>`;
+}
+
+function bossBody(m, i) {
+  const [best, hit, st, rate, off, tm, td, cm, cd, bm, bd, def, dot, para, lock] = m.x[i];
+  // Boss statuses cut its attacks: "(1 − lock − 0.2 × para) × ", parts shown only when non-zero.
+  const less = cuts => cuts.length ? `(1 − ${cuts.join(" − ")}) × ` : "";
+  const lockCut = lock ? [tok(4, "lock")] : [], paraCut = para ? [`${K.block} × ${tok(4, "para")}`] : [];
+  const heldOf = r => K.turns * r / (K.turns * r + 1), held = heldOf(rate), boss = mons[byId[m.id]];
+  const status = st >= 0 || rate > 0;
+  const offense = block("Offense", `How much of ${esc(boss.name)}'s HP it removes per round, with attacks and status damage.`, "o", m.o[i],
+    `x = ${tok(0, "hit")}` + (status ? ` × (1 − ${tok(1, "use")} × (1 − ${tok(2, "held")})) + ${tok(3, "dot")} × 1/60` : ""),
+    [[0, "hit", pct(hit), `${move(best)}: ${num(hit * m.bhp)} of ${num(m.bhp)} HP`],
+     ...(status ? [
+       [1, "use", st >= 0 ? pct(K.use) : "0%", st >= 0 ? `of turns on ${move(st)}` : "no status move"],
+       [2, "held", pct(held), `of rounds with a status (${pct(rate)} / round)`],
+       [3, "dot", pct(heldOf(dot)), `of rounds burned or poisoned (${pct(dot)} / round), each 1/60 of boss HP`]] : [])],
+    `${pct(off)} / round`, `${pct(m.med[0])}`);
+  const defense = block("Defense", `How well it holds up: its HP against the damage ${esc(boss.name)} deals it per round.`, "d", m.d[i],
+    `x = ${tok(0, "HP")} / (${less(lockCut)}${tok(1, "hit")} ÷ ${K.team} + ${K.counter} × ` +
+      `${less([...lockCut, ...paraCut])}${tok(2, "counter")} + ${K.burst} × ${tok(3, "burst")})`,
+    [[0, "HP", num(mons[i].hp), mons[i].shiny ? "shiny ×1.1" : ""],
+     [1, "hit", num(td), `${move(tm)}, aimed at 1 of ${K.team}`],
+     [2, "counter", num(cd), `${move(cm)}, after each of your hits`],
+     [3, "burst", num(bd), `${move(bm)}, every 8 team hits`],
+     ...(lock ? [[4, "lock", pct(lock), "of rounds asleep or frozen: no attack, no counter"]] : []),
+     ...(para ? [[4, "para", pct(para), `of rounds paralysed: 1 in ${Math.round(1 / K.block)} counters blocked`]] : [])],
+    dec(def), dec(m.med[1]));
+  return { ctx: `vs ${esc(boss.name)} · elite 5`, body: offense + defense };
+}
+
+function poolBody(m, i, ctx, where) {
+  const [rounds, dmg, slow, hard] = m.x[i];
+  const offense = block("Offense", `How fast it knocks out the opponents ${where}, on average.`, "o", m.o[i], `x = 1 / ${tok(0, "rounds")}`,
+    [[0, "rounds", dec(rounds), "mean rounds to KO, status included"]], dec(1 / rounds), dec(m.med[0]),
+    opponents("Slowest KOs", slow, "rounds"));
+  const defense = block("Defense", `How well it holds up: its HP against the average hit it takes ${where}.`, "d", m.d[i], `x = ${tok(0, "HP")} / ${tok(1, "damage")}`,
+    [[0, "HP", num(mons[i].hp), mons[i].shiny ? "shiny ×1.1" : ""],
+     [1, "damage", num(dmg), "mean best hit taken"]], dec(mons[i].hp / dmg), dec(m.med[1]),
+    opponents("Hardest hitters", hard, "dmg"));
+  const speed = m.s ? block("Speed", "Moving first means hitting before being hit.", "s", m.s[i], "", [[2, "faster", pct(m.s[i] / 100), "than opponents (ties ½)"]]) : "";
+  return { ctx, body: offense + defense + speed };
+}
+
+function overallBody(tab, i) {
+  const plural = state.tab === "bosses" ? "bosses" : "biomes";
+  const scores = tab.list.map((m, mi) => [mi, value(m, i)]).sort((a, b) => b[1] - a[1]);
+  const label = m => state.tab === "bosses" ? mons[byId[m.id]] : null;
+  const line = ([mi, v]) => {
+    const m = tab.list[mi], b = label(m);
+    return `${b ? sprite(b, 24) : "<span></span>"}<span data-m="${mi}">${esc(b ? b.name : m.name)}</span><span class="pill">${v.toFixed(1)}</span>`;
+  };
+  const n = Math.min(5, Math.floor(scores.length / 2));
+  const metric = METRICS[state.sort][0];
+  return {
+    ctx: `${metric} = mean over ${scores.length} ${plural}`,
+    body: `<div><div class="blk-head">${metric}${gbar(METRICS[state.sort][1], tab.overall[state.sort] ? tab.overall[state.sort][i] : (tab.overall.o[i] + tab.overall.d[i]) / 2)}</div>` +
+      `<p class="desc">Its average grade over every ${plural === "bosses" ? "boss" : "biome"}, so a Pokémon that's good everywhere ranks above a specialist.</p>` +
+      `<div class="mini"><span class="lbl">Best ${plural}</span>${scores.slice(0, n).map(line).join("")}` +
+      `<span class="lbl">Worst ${plural}</span>${scores.slice(-n).reverse().map(line).join("")}</div>` +
+      `<div class="vs">Click one for its formula.</div></div>`,
+  };
+}
+
+// mi: index in the tab's list (a boss or biome), or null for the overall ranking.
+function openDetail(i, mi) {
+  const tab = TABS[state.tab], p = mons[i];
+  const d = state.tab === "tower" ? poolBody(D.tower, i, `Battle Tower · ${D.tower.opponents} opponents, weighted by theme`, "in the tower")
+    : mi == null ? overallBody(tab, i)
+    : state.tab === "bosses" ? bossBody(tab.list[mi], i)
+    : poolBody(tab.list[mi], i, `Underground · ${esc(tab.list[mi].name)} · guards 1 fight in 11`, "in this biome");
+  const back = mi != null && state.tab !== "tower";
+  $("dlg").innerHTML = `<div class="dlg-head">${sprite(p, 56)}<div><h2>${esc(p.name)} ${chips(p.types)}</h2>` +
+    `<div class="muted">${back ? `<button class="back" data-back>← overall</button> · ` : ""}${d.ctx}</div></div>` +
+    `<button class="x" aria-label="Close" data-close>×</button></div><div class="dlg-body">${d.body}</div>` +
+    `<div class="dlg-foot">Each grade compares x with all ${mons.length} Pokémon in the same fight: grade = 100 × x / (x + median), so 50 is the median Pokémon, 67 is twice as good and 33 half as good.</div>`;
+  $("dlg").dataset.i = i;
+  if (!$("dlg").open) $("dlg").showModal();
+}
+$("rows").onclick = e => { const r = e.target.closest("[data-i]"); if (r) openDetail(+r.dataset.i, null); };
+$("detail").onclick = e => {
+  const r = e.target.closest("[data-i]");
+  if (r) openDetail(+r.dataset.i, +r.closest("[data-m]").dataset.m);
+};
+$("dlg").onclick = e => {
+  const dlg = $("dlg");
+  if (e.target === dlg || e.target.closest("[data-close]")) return dlg.close();
+  if (e.target.closest("[data-back]")) return openDetail(+dlg.dataset.i, null);
+  const m = e.target.closest(".mini [data-m]");
+  if (m) openDetail(+dlg.dataset.i, +m.dataset.m);
+};
+
+readHash();
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,98 @@
+"""Precompute every ranking into web/scores.js for web/index.html (run scrape.py first).
+
+  uv run export.py
+Opens with file://, no server: the data is a script, not a fetched JSON.
+Besides grades, it exports each score's formula parts for the page's breakdown popup.
+"""
+
+import json
+import time
+from datetime import date
+from pathlib import Path
+
+import scorer as sc
+from data_loader import load_data
+
+ROOT = Path(__file__).parent
+
+
+def sig(x: float) -> float:
+    return float(f"{x:.4g}")  # Infinity stays Infinity: valid in a .js file.
+
+
+def grades(scores):
+    out = {"o": [], "d": [], "med": [sig(sc.roster_median([s.offense for s in scores])),
+                                     sig(sc.roster_median([s.defense for s in scores]))]}
+    for g in sc.normalize_scores(scores):
+        out["o"].append(round(g.offense, 1))
+        out["d"].append(round(g.defense, 1))
+        if g.speed is not None:
+            out.setdefault("s", []).append(round(g.speed, 1))
+    return out
+
+
+def main() -> None:
+    start = time.time()
+    data = load_data(ROOT / "data")
+    roster = list(data.pokemon)
+    index = {p.id: i for i, p in enumerate(roster)}
+    moves = {}  # Move name -> index, to keep the file small.
+    mv = lambda name: moves.setdefault(name, len(moves)) if name else -1
+    # Display-only fields the scorer doesn't need.
+    raw = {r["id"]: r for r in json.loads((ROOT / "data" / "pokemon.json").read_text(encoding="utf-8"))}
+    biome_names = {r["id"]: r["name"] for r in json.loads((ROOT / "data" / "biomes.json").read_text(encoding="utf-8"))}
+
+    bosses = []
+    for boss in sorted(data.bosses, key=lambda p: raw[p.id]["dex"]):
+        info = data.boss_info[boss.id]
+        scores = [sc.boss_scores(c, boss, info) for c in roster]
+        bosses.append({"id": boss.id, "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
+                       "counter": info.counter and info.counter.name, "burst": info.burst and info.burst.name,
+                       **grades(scores),
+                       # [best move, hit share, status move, status rate, offense,
+                       #  targeted move, damage, counter move, damage, burst move, damage, defense, burn/poison rate,
+                       #  share of rounds the boss is paralysed, asleep/frozen]
+                       "x": [[mv(s.best_move), sig(s.hit), mv(s.status_move), sig(s.status_rate), sig(s.offense),
+                              mv(s.targeted_move), round(s.targeted_damage), mv(s.counter_move),
+                              round(s.counter_damage), mv(s.burst_move), round(s.burst_damage), sig(s.defense), sig(s.dot_rate), sig(s.para), sig(s.lock)]
+                             for s in scores]})
+
+    # Pools: [mean rounds to KO, mean damage taken, slowest KOs, hardest hitters];
+    # each top 3 is [[opponent index, value, guard?], ...].
+    def pool(s):
+        top = lambda pairs: [[index[o.id], sig(v), int(o.stats != roster[index[o.id]].stats)] for o, v in pairs]
+        return [sig(s.rounds), round(s.incoming), top(s.slowest), top(s.hardest)]
+
+    biomes = []
+    for biome_id, types in data.biomes.items():
+        guards = data.guards.get(biome_id, ())
+        scores = [sc.underground_scores(c, types, roster, guards) for c in roster]
+        biomes.append({"id": biome_id, "name": biome_names[biome_id], "types": types,
+                       "guards": [g.id for g in guards], "opponents": scores[0].opponents, **grades(scores),
+                       "x": [pool(s) for s in scores]})
+
+    opponents, weights = sc.tower_pool(roster)
+    scores = [sc.tower_scores(c, opponents, weights) for c in roster]
+    tower = {"opponents": len(opponents), **grades(scores), "x": [pool(s) for s in scores]}
+
+    payload = {
+        "built": date.today().isoformat(),
+        # Game constants shown in the formulas.
+        "k": {"use": sc.STATUS_MOVE_CHANCE, "tick": sc.BOSS_STATUS_TICK, "turns": sc.BOSS_STATUS_TURNS,
+              "resist": sc.ELITE_RESIST, "team": sc.BOSS_TEAM, "counter": sc.COUNTER_MULT,
+              "burst": sc.BOSS_TEAM / sc.RAGE_HITS * sc.BURST_MULT, "guard": sc.GUARD_STAT_MULT,
+              "block": sc.PARA_BLOCK},
+        "pokemon": [{"id": p.id, "name": p.name, "dex": raw[p.id]["dex"], "box": raw[p.id]["sprite_bounds"],
+                     "types": p.types, "rarity": p.rarity, "hp": round(p.combat_stats().hp), "shiny": p.shiny_eligible}
+                    for p in roster],
+        "moves": list(moves),
+        "bosses": bosses, "biomes": biomes, "tower": tower,
+    }
+    out = ROOT / "web" / "scores.js"
+    out.write_text("window.SCORES = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",
+                   encoding="utf-8")
+    print(f"{out} ({out.stat().st_size // 1024} KB, {time.time() - start:.0f}s)")
+
+
+if __name__ == "__main__":
+    main()

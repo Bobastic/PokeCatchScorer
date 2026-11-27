@@ -1,5 +1,6 @@
 """Level-100 matchup scores from the game's rules; expected values, not a battle simulator."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from itertools import combinations
 from math import inf, isinf
@@ -84,6 +85,16 @@ class BossScores:
     counter_damage: float  # Counter-attack move damage, before the x0.3 multiplier.
     burst_damage: float  # Team-wide burst damage on this candidate.
     status_move: str | None = None  # Status move the AI uses against this boss.
+    # Formula parts, for display.
+    best_move: str | None = None  # Candidate's best attack on the boss.
+    hit: float = 0.0  # Share of boss HP removed by one best-move hit (mean roll).
+    status_rate: float = 0.0  # Chance per round of giving the boss a status (elite resist included).
+    targeted_move: str | None = None
+    counter_move: str | None = None
+    burst_move: str | None = None
+    dot_rate: float = 0.0  # Same as status_rate, burn/poison only.
+    para: float = 0.0  # Share of rounds the boss is paralysed by this candidate.
+    lock: float = 0.0  # Share of rounds the boss is asleep or frozen by this candidate.
 
 
 @dataclass(frozen=True)
@@ -92,6 +103,11 @@ class PoolScores:
     defense: float  # HP / mean incoming pressure, not hits survived.
     opponents: int
     speed: float | None = None  # Fraction outsped, with ties worth 0.5.
+    # Formula parts, for display.
+    rounds: float = 0.0  # Mean rounds to KO.
+    incoming: float = 0.0  # Mean best-hit damage taken.
+    slowest: tuple = ()  # Top 3 (opponent, rounds to KO).
+    hardest: tuple = ()  # Top 3 (opponent, damage taken).
 
 
 @dataclass(frozen=True)
@@ -151,13 +167,26 @@ def defensive_index(hp: float, incoming: float) -> float:
     return hp / incoming if incoming else inf
 
 
-# Status (a.STATUS + battle code). Every status is valued alike, as burn/poison damage: sleep
-# and freeze also lower Def/SpD, paralysis skips turns... but one value keeps it simple.
+# Status (a.STATUS + battle code). Only burn and poison deal damage (game: es). Other statuses
+# still cost the AI its status-move turns and block a burn/poison while held. Against bosses,
+# paralysis and sleep/freeze also blunt its attacks (boss_calm, in defense); elsewhere their
+# skipped turns aren't scored, nor confusion self-hits.
 STATUS_MOVE_CHANCE = 0.3  # Game: chance to use the status move while the target can get it.
 STATUS_IMMUNE = {"burn": {"Fire"}, "poison": {"Poison", "Steel"}, "freeze": {"Ice"}}
+DOT, LOCK = {"burn", "poison"}, {"sleep", "freeze"}
 STATUS_TICK, STATUS_TURNS = 1 / 8, 5  # Game: burn/poison maxHp/8 per turn, STATUS_FX.DOT_TURNS.
 BOSS_STATUS_TICK, BOSS_STATUS_TURNS = 1 / 60, 4  # Game: ELITE.HURT[5] and BOSS_STATUS.DOT_TURNS.
 ELITE_RESIST = 0.6  # Game: ELITE.RESIST[5], multiplies every status chance on an elite-5 boss.
+# Each new sleep/freeze/paralysis on a boss lands less often (STATUS_RESIST: x0.6 per land,
+# floor 0.25) and lasts less (BOSS_STATUS.FADE). Like the game's estimate, average the first
+# 6 lands (STATUS_RESIST.EDGE_LANDS).
+REPEAT_RESIST = sum(max(0.25, 0.6 ** k) for k in range(6)) / 6
+PARA_TURNS = (3 + 2 + 1 * 4) / 6  # FADE.paralysis [3, 2, 1].
+PARA_BLOCK = 0.2  # BOSS_STATUS.PARA_BLOCK: chance a paralysed boss skips a counter.
+# ponytail: sleep/freeze last FADE [2, 1] actions, ignoring early wake-ups (random sleep
+# length, 1/5 thaw per turn); exact would need the per-land durations.
+LOCK_TURNS = (2 + 1 * 5) / 6
+LOCK_COOLDOWN = 3  # BOSS_STATUS.LOCK_CD + 1: rounds after waking before the next sleep/freeze.
 MAX_ROUNDS = 200  # Game: MAX_ROUNDS.
 # Battle HP = HP stat x min(HP_LEVEL_MAX, 1 + HP_LEVEL_SCALE*L/100) (2.5 at L100), x HP_BOOST
 # outside legendary zones. Uniform scales cancel out of grades, but status value is a
@@ -174,37 +203,39 @@ def can_get(status: str, target: Pokemon) -> bool:
     return not STATUS_IMMUNE.get(status, set()) & set(target.types)
 
 
-def status_chance(move: Move | None, target: Pokemon) -> float:
-    """Chance that this move gives the target a status when it hits/lands."""
+def status_chance(move: Move | None, target: Pokemon, only: set[str] | None = None) -> float:
+    """Chance that this move gives the target a status (only those listed, if given) when it hits/lands."""
     if move is None or not move.status:
         return 0.0
-    if move.status == "tri":  # Tri Attack: burn, paralysis or freeze at random.
-        return move.status_chance * sum(can_get(x, target) for x in ("burn", "paralysis", "freeze")) / 3
-    return move.status_chance if can_get(move.status, target) else 0.0
+    kinds = ("burn", "paralysis", "freeze") if move.status == "tri" else (move.status,)  # Tri Attack: at random.
+    return move.status_chance * sum(can_get(x, target) and (only is None or x in only) for x in kinds) / len(kinds)
 
 
-def status_rates(attacker: Pokemon, target: Pokemon, best: Move | None) -> tuple[Move | None, float, float]:
+def status_rates(attacker: Pokemon, target: Pokemon, best: Move | None) -> tuple[Move | None, float, Callable]:
     """The AI's status move (bs: the last one in learn order the target can get, not
     type-immune), how often it's used while the target is status-free, and the per-round
-    chance of giving a status then (status move, or the best attack's own effect on a hit)."""
+    chance of giving a status then (status move, or the best attack's own effect on a hit),
+    as a function of the statuses counted (default: all)."""
     move = next((m for m in reversed(attacker.moves) if m.category == "status"
                  and effectiveness(m.type, target.types) > 0 and status_chance(m, target)), None)
     use = STATUS_MOVE_CHANCE if move else 0.0
-    rate = use * status_chance(move, target) + (1 - use) * (
-        best.accuracy * status_chance(best, target) if best else 0.0)
+    rate = lambda kinds=None: use * status_chance(move, target, kinds) + (1 - use) * (
+        best.accuracy * status_chance(best, target, kinds) if best else 0.0)
     return move, use, rate
 
 
-def rounds_to_ko(hit: float, use: float, rate: float) -> float:
+def rounds_to_ko(hit: float, use: float, rate: float, dot: float | None = None) -> float:
     """Expected rounds until expected damage reaches the target's HP (all in fractions of
-    HP): status-move turns deal no damage, and a status is worth 1/8 HP for 5 turns."""
+    HP): status-move turns deal no damage, and any status lasts 5 turns, burn/poison (dot of
+    the rate, default all) dealing 1/8 HP each."""
     if not hit:
         return inf  # ponytail: the game would fall back to Struggle; accepted as 0 offense.
     if not use and not rate:
         return 1 / hit
+    tick = STATUS_TICK * (rate if dot is None else dot) / rate if rate else 0.0
     free, held, done = 1.0, [0.0] * STATUS_TURNS, 0.0  # held[i]: P(status, i+1 turns left)
     for n in range(1, MAX_ROUNDS + 1):
-        gain = hit * (1 - free * use) + STATUS_TICK * sum(held)
+        gain = hit * (1 - free * use) + tick * sum(held)
         if done + gain >= 1 or n == MAX_ROUNDS:
             return n - 1 + (1 - done) / gain
         done += gain
@@ -249,31 +280,49 @@ def default_counter(boss: Pokemon, target: Pokemon) -> Move | None:
     return min(coverage or others, key=lambda m: m.power, default=best)
 
 
-def boss_offense(candidate: Pokemon, boss: Pokemon, info: BossInfo) -> tuple[float, str | None]:
+def boss_offense(candidate: Pokemon, boss: Pokemon, info: BossInfo) -> tuple[float, Move | None, Move | None, float, float]:
     """Elite-5 fight: share of boss HP removed per round, and the status move the AI uses. Like the game's
-    estimate ($n), the fight is endless: the boss holds a status for a steady share of rounds
-    (each worth 1/60 of its HP). Unlike it, status-move turns cost attacks."""
+    estimate ($n), the fight is endless: the boss holds a status for a steady share of rounds,
+    and a burn/poison for its own share (each round worth 1/60 of its HP). Unlike it,
+    status-move turns cost attacks.
+    Returns (offense, status move, best move, hit share, status rate, burn/poison rate)."""
     hit = MEAN_ROLL * best_damage(candidate, boss, defender_candidate=False) / boss_hp(boss, info)
-    move, use, rate = status_rates(candidate, boss, _best_move(candidate, boss, defender_candidate=False))
-    rate *= ELITE_RESIST
-    held = BOSS_STATUS_TURNS * rate / (BOSS_STATUS_TURNS * rate + 1)
-    return hit * (1 - use * (1 - held)) + held * BOSS_STATUS_TICK, move and move.name
+    best = _best_move(candidate, boss, defender_candidate=False)
+    move, use, rate = status_rates(candidate, boss, best)
+    rate, dot = rate() * ELITE_RESIST, rate(DOT) * ELITE_RESIST
+    held = lambda r: BOSS_STATUS_TURNS * r / (BOSS_STATUS_TURNS * r + 1)
+    return hit * (1 - use * (1 - held(rate))) + held(dot) * BOSS_STATUS_TICK, move, best, hit, rate, dot
+
+
+def boss_calm(candidate: Pokemon, boss: Pokemon) -> tuple[float, float]:
+    """Share of rounds this candidate's statuses keep the boss paralysed, and asleep/frozen."""
+    _, _, rate = status_rates(candidate, boss, _best_move(candidate, boss, defender_candidate=False))
+    para = rate({"paralysis"}) * ELITE_RESIST * REPEAT_RESIST
+    lock = rate(LOCK) * ELITE_RESIST * REPEAT_RESIST
+    return (PARA_TURNS * para / (PARA_TURNS * para + 1),
+            LOCK_TURNS * lock / (1 + (LOCK_TURNS + LOCK_COOLDOWN) * lock))
 
 
 def boss_scores(candidate: Pokemon, boss: Pokemon, info: BossInfo = BossInfo()) -> BossScores:
     """Offense: see boss_offense. Defense: HP / damage taken per round, the game's own
-    estimate (Oa): a 1-in-6 normal attack, one counter per team hit, a burst every 8 hits."""
-    offense, status_move = boss_offense(candidate, boss, info)
+    estimate (Oa): a 1-in-6 normal attack, one counter per team hit, a burst every 8 hits.
+    A sleeping/frozen boss skips its attack and counters, a paralysed one 1 in 5 counters
+    (only this candidate's own statuses: teammates' are unknown)."""
+    offense, status_move, best, hit, rate, dot = boss_offense(candidate, boss, info)
     targeted = best_damage(boss, candidate, attacker_candidate=False)
+    targeted_move = _best_move(boss, candidate)
     counter_move = info.counter or default_counter(boss, candidate)
     counter = damage(boss, candidate, counter_move, attacker_candidate=False) if counter_move else 0.0
     # Without a zone burst move, the game uses the best move against the whole team; like
     # the game's own estimate, we use the best move against this candidate.
     burst = damage(boss, candidate, info.burst, attacker_candidate=False) if info.burst else targeted
-    per_round = (targeted / BOSS_TEAM + COUNTER_MULT * counter
+    para, lock = boss_calm(candidate, boss)
+    per_round = ((1 - lock) * targeted / BOSS_TEAM + (1 - lock - PARA_BLOCK * para) * COUNTER_MULT * counter
                  + BOSS_TEAM / RAGE_HITS * BURST_MULT * burst)
+    name = lambda m: m and m.name
     return BossScores(offense, defensive_index(candidate.combat_stats().hp, per_round),
-                      targeted, counter, burst, status_move)
+                      targeted, counter, burst, name(status_move), name(best), hit, rate,
+                      name(targeted_move), name(counter_move), name(info.burst or targeted_move), dot, para, lock)
 
 
 def eligible_underground(pokemon: Pokemon, biome_types: tuple[str, ...]) -> bool:
@@ -287,14 +336,17 @@ def _pool_scores(candidate: Pokemon, opponents: list[Pokemon], *,
         raise ValueError("Cannot score an empty opponent pool")
     weights = weights or [1 / len(opponents)] * len(opponents)
     # Offense = 1 / expected rounds to KO, so tanky opponents and bad matchups weigh by fight length.
-    rounds = 0.0
+    each_rounds, each_damage = [], []
     for w, o in zip(weights, opponents):
         hit = MEAN_ROLL * best_damage(candidate, o, defender_candidate=False) / battle_hp(o)
         _, use, rate = status_rates(candidate, o, _best_move(candidate, o, defender_candidate=False))
-        rounds += w * rounds_to_ko(hit, use, rate)
+        each_rounds.append(rounds_to_ko(hit, use, rate(), rate(DOT)))
+        each_damage.append(best_damage(o, candidate, attacker_candidate=False))
+    rounds = sum(w * r for w, r in zip(weights, each_rounds))
     offense = 1 / rounds
-    incoming = sum(w * best_damage(opponent, candidate, attacker_candidate=False)
-                   for w, opponent in zip(weights, opponents))
+    incoming = sum(w * d for w, d in zip(weights, each_damage))
+    top3 = lambda values: tuple((opponents[i], values[i]) for i in sorted(
+        range(len(opponents)), key=lambda i: values[i], reverse=True)[:3])
     own_stats = candidate.combat_stats()
     speed = None
     if with_speed:
@@ -302,7 +354,7 @@ def _pool_scores(candidate: Pokemon, opponents: list[Pokemon], *,
                          + 0.5 * (own_stats.speed == opponent.combat_stats(candidate=False).speed))
                     for w, opponent in zip(weights, opponents))
     return PoolScores(offense, defensive_index(own_stats.hp, incoming),
-                      len(opponents), speed)
+                      len(opponents), speed, rounds, incoming, top3(each_rounds), top3(each_damage))
 
 
 GUARD_STAT_MULT = 2.0  # Game: UNDERGROUND.GUARD_MULT, applied to every stat including HP.
@@ -376,12 +428,17 @@ def tower_scores(candidate: Pokemon, opponents: list[Pokemon],
     return _pool_scores(candidate, opponents, with_speed=True, weights=weights)
 
 
+def roster_median(values: list[float]) -> float | None:
+    """The grade-50 point: median of the positive finite values."""
+    positive = [value for value in values if 0 < value < inf]
+    return median(positive) if positive else None
+
+
 def _normalize(values: list[float]) -> list[float]:
     """Map each index to 0–100 using the positive finite roster median as 50."""
-    positive = [value for value in values if 0 < value < inf]
-    if not positive:
+    midpoint = roster_median(values)
+    if midpoint is None:
         return [100.0 if isinf(value) else 0.0 for value in values]
-    midpoint = median(positive)
     return [100.0 if isinf(value) else 100 * value / (value + midpoint)
             for value in values]
 
