@@ -1,0 +1,90 @@
+# PokeCatch scorer
+
+**Separate offensive and defensive rankings** of PokeCatch Pokémon for boss fights, underground biomes and the Battle Tower, computed from the game's real data. Grades are relative measures within one matchup, not predictions of time to win.
+
+```
+uv run scrape.py                                   # build data/ from the game's public bundle
+uv run rank.py boss mewtwo --rarity legendary      # best legendary against Mewtwo
+uv run rank.py biome dark --rarity uncommon        # best uncommon for the Obscurs biome
+uv run rank.py tower --type Flying --sort speed    # Flying types for the tower, by speed
+uv run rank.py tower --floor 140 --rarity common   # tower floor 140 (opponents ranked up)
+uv run python -m unittest -v test_scorer
+```
+
+`rank.py` options: `--rarity common|uncommon|rare|legendary`, `--type <Type>`, `--top N`, `--sort offense|defense|sum|speed` and `--floor N` (tower). In boss rankings, `+Toxik` after a name is the status move the AI uses against that boss. Ids are the English slugs (`mewtwo`, `rotom-heat`, `kyurem-black`); names are the game's French ones.
+
+## Data (`scrape.py`)
+
+`scrape.py` downloads the game's public bundle from its CDN (no account, no game API) and **parses** its data literals without executing any game code. It then writes `data/pokemon.json`, `moves.json`, `biomes.json` and `bosses.json`; `data/` is gitignored, so regenerate it after game updates. The game's rarity and learnset rules are ported from the bundle, and `scrape.py` asserts a few constants (type chart, shiny bonus, guard and boss rules) so a game change fails loudly instead of silently.
+
+- `pokemon.json`: `id`, French `name`, `dex` number, ordered `types`, six `base_stats`, `rarity`, `shiny_eligible`, `underground` (can be an underground/tower opponent) and the list of move ids available at level 100 (no four-move cap): damaging moves, then the status moves the AI can use, in the game's learn order (the AI uses the last one that works on the target). Forms are independent records.
+- `moves.json`: `id`, French `name`, `type`, `category`, battle `power`, the game's `accuracy` (0–1), and `status`/`status_chance` for moves with an effect (capped like the game: 30% for damaging moves, 75% for status moves and signatures; a status move's chance is its accuracy).
+- `biomes.json`: `id`, French `name`, theme `types` and the `guards` pool.
+- `bosses.json`: boss `id`, its elite-5 `hp` multiplier, and the zone's fixed `counter`/`burst` move when it has one.
+
+`data_loader.py` validates everything. `GameData.filter_pokemon(rarity=..., pokemon_type=...)` filters candidates *after* grading, so filters never change grades.
+
+## Game rules
+
+Verified in the game code (build `406d1bf388`, 2026-11-27) unless marked *(player)*: confirmed in-game by the user.
+
+**Roster and stats**
+- 649 species (Gen 1–5) plus forms (Rotom ×5, Deoxys, Giratina-O, Shaymin-S, Arceus ×16, Kyurem B/W, Therians, Meloetta-P, Genesect ×4, Wormadam, Gastrodon, Deerling/Sawsbuck, Castform). Ditto (Transform only) and the event-only `unique` Pikachu are skipped.
+- Everything is compared at level 100 and rank 0. Stats: `HP = ⌊2·base·L/100⌋ + L + 10`, `other = ⌊2·base·L/100⌋ + 5`, so `2·base + 110` / `2·base + 5` at level 100. Rank-ups multiply stats by 1.15 per rank (not modeled for candidates).
+- Battle HP is the HP stat × `min(2.5, 1 + 1.5·L/100)` (×2.5 at level 100), ×1.1 outside legendary zones.
+- Shiny: ×1.1 on every stat. Candidates are scored as shiny when eligible; opponents never are. Spiritomb and all Rotom forms can never be shiny *(player)*, and neither can legendaries. Porygon and Maractus shinies come from the game corner *(player)*.
+- Rarity is computed, not stored: capture rate (≤45 rare, ≤120 uncommon), evolution stage, base-stat total (≥500 rare, ≥450 uncommon), a `TIER_MIN` override list and inheritance from the pre-evolution; spot-checked in game *(player)*. Mythicals count as legendary. Rarity and type are **filters**, not score multipliers.
+
+**Moves and damage**
+- Moves at level 100: own learnset plus every pre-evolution's, minus a weaker same-type move learned later, minus a blacklist (Explosion, OHKO moves, Counter, Fake Out…). Multi-hit moves use expected total power; a few legendary signature moves get boosted power.
+- **Accuracy ignores the move's listed value**: 100% at power ≤40, falling linearly to 80% at power ≥150.
+- Damage: `((2L/5+2) × power × Atk/Def / 50 + 2) × STAB × weather × type`, plus a 0.85–1 roll and crits. Type effectiveness uses the modern chart with Fairy. In battle, the AI uses the move maximizing this × accuracy.
+**Status** (same rules in adventure, underground and tower: the underground runs the adventure engine)
+- While the target has no status, the AI uses its status move 30% of the time: the last one in learn order that the target can get and isn't type-immune to. Otherwise it attacks, and the attack's own effect can trigger on a hit. One status at a time; type immunities: burn–Fire, poison–Poison/Steel, freeze–Ice.
+- Burn/poison: 1/8 of max HP per turn for 5 turns (bosses: 1/60 for 4 turns); burn also cuts Atk and poison SpA by 25%. Paralysis: 25% skipped turns for 3 turns. Sleep: 1–3 skipped turns, Def −25%. Freeze: skipped turns until a 20% thaw, SpD −25%. Confusion: 2–5 turns, 33% self-hit. Bosses lock for at most 2 turns, then resist sleep/freeze for a while; sleep, freeze and paralysis land less often each time. The scorer values every status alike (see below).
+
+**Bosses** are scored in their **elite tier-5** fight, the hardest repeatable one. That covers 45 legendary zones plus the 8 roaming legendaries, 56 bosses in total. Deoxys counts as 4 bosses: its elite fight cycles Normal → Attaque → Défense → Vitesse weekly, the same for every player, while the capture fight picks a form you haven't caught yet. The 4 Genesect drive zones have no elite fight; Arceus is a separate world boss; Phione, Manaphy and the Arceus forms aren't bosses.
+- Elite fights are zone fights, roaming legendaries included (they're fought in their zone, e.g. Tour Cendrée). Boss HP is battle HP × 4.5 (team of six) × the zone's multiplier × `ELITE.HP[5]` (1): Mewtwo ×4.87, Deoxys-Attaque ×17.61, roaming legendaries ×10, Therians ×7.7–10.73. A fight lasts ~10–85 rounds for a median team.
+- Elite 5 multiplies every status chance by 0.6 (`ELITE.RESIST`); status damage stays 1/60 of the boss's HP per tick (`ELITE.HURT`). Lower tiers aren't scored: tier 1 is 1/44 at ×0.92, so status is worth ~30% more there. Elite power (×1.65) scales the boss's damage only, which cancels out of the grades. Late in a fight few of your Pokémon are usually left, so status keeps paying: the boss score treats fights as endless. Your whole team of six is on the field, and Speed doesn't matter *(player)*.
+- **Normal attack**: on its own turn the boss hits one random member with its best move against them.
+- **Counter**: every hit the boss takes triggers a counter on a random member at ×0.3. It uses the zone's counter move if defined (only Mewtwo: Confusion). Otherwise the boss uses its lower-median-power STAB move, skipping moves the target is immune to (in zone fights; a roaming legendary met on a route would use its weakest coverage move instead).
+- **Burst**: every 8 hits the boss takes (rage), it hits the whole team at full power. It uses the zone's burst move (usually a signature: Psystrike, Sacred Fire, Roar of Time…), otherwise its best move against the whole team. It isn't tied to the boss's first type.
+
+**Underground**: teams of three; up to twelve expeditions a day; each Pokémon goes once a day *(player)*.
+- **Biomes**: Inondés Water/Grass/Electric, Volcaniques Fire/Rock/Ground, Cristaux Ice/Psychic/Steel, Obscurs Ghost/Dark/Poison, Anciens Dragon/Fighting, Galeries Normal/Bug/Flying.
+- **Opponents**: a uniform random pick per floor among matching species that are non-legendary, non-baby, fully evolved and base forms only (ids ≤ 649; assumes every region is completed). Opponent level is `min(100, 30 + 0.7·(floor−1))`, and stats grow +0.7%/floor past that.
+- **Guards**: every 10th floor adds a heal and then a guard: one of the 10 highest-BST matching Sinnoh species, with all stats ×2.
+
+**Battle Tower**
+- **Your team**: all your Pokémon (one per species) at level ≥ floor level − 10, ordered by total stats; there's no way to reorder it *(player)*. For each enemy, the game sends whichever of the **6 strongest living** has the best type-matchup score: your best move's effectiveness (+3 strong, −3 resisted, −5 immune), then the enemy's types against you (−2 exposed, +2 resists). The main dev plans to rework this swap logic *(player)*.
+- **Fights**: 1v1 *(player)*, acting in Speed order. **No healing during a run**: HP carries over between floors, and a fainted Pokémon is out until the weekly reset.
+- **Themes**: each block of 10 floors has a two-type theme. The 18 types are reshuffled into 9 pairs weekly.
+- **Opponents**: each floor is 3 opponents drawn uniformly from the theme's pool, using the underground species rule. Every 10th floor is a boss floor drawing from the pool's top 8 by BST, at +3 levels.
+- **Opponent strength**: level `min(100, 50 + 1.5·(floor−1))`. Rank points (interpolated: 0 up to floor 35, 3 at 65, 6 at 85, 15 at 160, extrapolated beyond; +2 on boss floors) are split over the floor's 3 opponents, up to 5 ranks each (×1.15 stats per rank); each point beyond 15 adds +10% stats. Floor 140: ×1.75, floor 200: ×2.8.
+
+**League**: fixed trainer teams (`LEAGUE_TEAMS`); not examined yet.
+
+## Scoring (`scorer.py`)
+
+`damage()` is the game formula at level 100 without the random roll, crits or weather. `best_damage()` takes the best available move. Wherever status is counted, hits use the mean roll with crits (×0.944) against battle HP, since status value is a share of max HP.
+
+**Status in offense.** Every status (burn, poison, paralysis, sleep, freeze, confusion) is valued alike, as burn/poison damage; the stat drops and skipped turns aren't modeled separately. The AI's status move is the game's pick against each target: the last one in learn order that the target can get. Each status-free turn, it's used 30% of the time, and those turns deal no damage; otherwise the best attack's own status chance applies on a hit.
+
+- **Bosses** use the game's own estimate (`$n`, from its boss auto-team): an endless fight in which the boss holds a status for `4r / (4r + 1)` of the rounds (`r` = chance per round of giving a status, ×0.6 at elite 5, 4 turns each), each worth 1/60 of its HP. The scorer adds one thing the game leaves out: the attacks lost to status-move turns.
+- **Tower and underground**: fights are short, so a round-by-round expectation tracks whether the target has a status yet (1/8 HP for 5 turns). Tower fights at base stats last 1–3 rounds, so status only pays on deep floors (`--floor`) and for weak attackers.
+
+| Mode | Offense | Defense | Extra |
+| --- | --- | --- | --- |
+| Boss | share of boss HP removed per round, status included (endless fight) | `HP / damage taken per round`, the game's own estimate: `normal/6 + 0.3 × counter + 6/8 × burst` (without a zone burst move, the burst is the best move against the candidate itself, as in the game's estimate) | normal, counter and burst damage kept separately |
+| Underground | `1 / mean rounds to KO` over the wild pool, guards weighted as 1 fight in 11 at ×2 stats | `HP / mean incoming hit`, same weighting | — |
+| Tower | `1 / mean rounds to KO` over the tower pool, weighted by how often each species appears (uniform random type pair per floor; boss floors 1 in 10), opponents ranked up for `--floor` | `HP / mean incoming hit`, same weighting | weighted fraction of opponents outsped (ties ½) |
+
+- **Rounds to KO** = opponent HP / best damage without status. Averaging it weighs tanky opponents and bad matchups by fight length. If any opponent is immune to all of a candidate's moves, offense is 0 (accepted: the game would fall back to Struggle).
+- **Grades**: every index maps to a 0–100 grade within its matchup: `100 × index / (index + median)`, so the median candidate gets 50, 0 stays 0 and ∞ becomes 100. The baseline is the full roster, before filters. Grades from different bosses or biomes aren't comparable or averageable.
+- **Deliberately not modeled**: zone damage multipliers (shared by every candidate of a boss), the burst's whole-team move choice, the boss's own status moves (used 30% of the time when they can land), status stat drops and skipped enemy turns, status overlap in a team (a boss holds one status at a time: a second status user makes it more consistent, a third adds little; the game's auto-team counts the second at half), boss floors' +2 tower rank points, per-floor level/stat scaling (it's shared by every opponent on a floor and cancels out of the grades) and the tower's auto-switch (it depends on your other Pokémon, and the dev plans to rework it).
+
+## Open questions
+
+- **Tower attrition**: with no healing, "KOs before fainting" (HP ÷ (incoming per hit × hits per KO)) may summarize tower value better than separate offense/defense grades.
+- **League** and the **Arceus world boss**: not modeled yet.
+- **Combined weights**: combined offense/defense weights, boss team building and the daily underground assignment remain future work.

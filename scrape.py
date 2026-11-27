@@ -1,0 +1,534 @@
+"""Build data/pokemon.json, moves.json and biomes.json from PokeCatch's public game bundle.
+
+Only static CDN files are downloaded (no account, no game API). The bundle is PARSED, never
+executed: data literals are read with a small JS-literal parser, and the game's rarity and
+learnset rules are ported below from the bundle's Game module. Names are the game's French ones.
+
+Run: uv run scrape.py [--bundle path/to/app.js]
+"""
+
+import json
+import re
+import sys
+import urllib.request
+from pathlib import Path
+
+from scorer import TYPE_CHART, effectiveness
+
+BOOT_URL = "https://pokecatch-online.pages.dev/boot.js"
+OUT = Path(__file__).parent / "data"
+SHINY_LOCKED_BASES = {442, 479}  # Spiritomb, Rotom (+ its forms): confirmed by the user, not in the code.
+MAX_DEX = 649  # Unova's last id; assumes every region is completed (the underground pool grows with them).
+
+
+def fetch(url: str) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return resp.read().decode("utf-8")
+
+
+# --- Minimal JS literal parser (objects, arrays, strings, numbers, !0/!1, 1/0, spreads) ---
+
+class Spread(list):
+    """`...[tuples].map(...)` inside an array: the tuples, with the generator call skipped."""
+
+
+class Parser:
+    def __init__(self, src: str, pos: int):
+        self.s, self.i = src, pos
+
+    def ws(self):
+        while self.s[self.i] in " \n\t\r":
+            self.i += 1
+
+    def peek(self, text: str) -> bool:
+        self.ws()
+        return self.s.startswith(text, self.i)
+
+    def eat(self, text: str):
+        if not self.peek(text):
+            raise ValueError(f"expected {text!r} at {self.i}: {self.s[self.i:self.i + 60]!r}")
+        self.i += len(text)
+
+    def value(self):
+        self.ws()
+        c = self.s[self.i]
+        if c == "{":
+            return self.obj()
+        if c == "[":
+            return self.arr()
+        if c in "\"'`":
+            return self.string()
+        if c == "!":
+            self.i += 1
+            return not self.value()
+        for word, val in (("true", True), ("false", False), ("null", None), ("void 0", None)):
+            if self.s.startswith(word, self.i):
+                self.i += len(word)
+                return val
+        m = re.compile(r"-?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?(/(\d+))?").match(self.s, self.i)
+        ident = re.compile(r"[A-Za-z_$][\w$]*(?=\s*[,}\]])").match(self.s, self.i)
+        if not m and ident:  # A variable reference (e.g. `cond:r`): its value is unknown.
+            self.i = ident.end()
+            return None
+        if not m:
+            raise ValueError(f"unsupported value at {self.i}: {self.s[self.i:self.i + 60]!r}")
+        self.i = m.end()
+        num = float(m.group(0).split("/")[0])
+        if m.group(4) is not None:
+            num = num / int(m.group(4)) if int(m.group(4)) else float("inf")
+        return int(num) if num.is_integer() and "/" not in m.group(0) else num
+
+    def string(self) -> str:
+        q = self.s[self.i]
+        j = self.i + 1
+        out = []
+        while self.s[j] != q:
+            if self.s[j] == "\\":
+                j += 1
+                out.append({"n": "\n", "t": "\t"}.get(self.s[j], self.s[j]))
+            else:
+                if q == "`" and self.s.startswith("${", j):
+                    raise ValueError(f"template interpolation at {j}")
+                out.append(self.s[j])
+            j += 1
+        self.i = j + 1
+        return "".join(out)
+
+    def obj(self) -> dict:
+        self.eat("{")
+        out = {}
+        while not self.peek("}"):
+            if self.peek("..."):  # `...expr` inside an object: computed fields, skipped.
+                self.skip_expr()
+                if not self.peek("}"):
+                    self.eat(",")
+                continue
+            if self.s[self.i] in "\"'":
+                key = self.string()
+            else:
+                m = re.compile(r"[\w$]+").match(self.s, self.i)
+                key = m.group(0)
+                self.i = m.end()
+            self.eat(":")
+            out[key] = self.value()
+            if not self.peek("}"):
+                self.eat(",")
+        self.eat("}")
+        return out
+
+    def arr(self) -> list:
+        self.eat("[")
+        out = []
+        while not self.peek("]"):
+            if self.peek("..."):
+                self.i += 3
+                out.append(Spread(self.arr()))
+                self.skip_call()
+            else:
+                out.append(self.value())
+            if not self.peek("]"):
+                self.eat(",")
+        self.eat("]")
+        return out
+
+    def skip_expr(self):
+        """Skip to the next `,` or `}` at this nesting level (strings respected)."""
+        depth = 0
+        while True:
+            c = self.s[self.i]
+            if c in "\"'`":
+                q = c
+                self.i += 1
+                while self.s[self.i] != q:
+                    self.i += 2 if self.s[self.i] == "\\" else 1
+            elif c in "([{":
+                depth += 1
+            elif c in ")]}":
+                if depth == 0:
+                    return
+                depth -= 1
+            elif c == "," and depth == 0:
+                return
+            self.i += 1
+
+    def skip_call(self):
+        """Skip `.map(...)` / `.flatMap(...)` by bracket matching (strings respected)."""
+        self.eat(".")
+        while self.s[self.i] != "(":
+            self.i += 1
+        depth = 0
+        while True:
+            c = self.s[self.i]
+            if c in "\"'`":
+                q = c
+                self.i += 1
+                while self.s[self.i] != q:
+                    self.i += 2 if self.s[self.i] == "\\" else 1
+            elif c in "([{":
+                depth += 1
+            elif c in ")]}":
+                depth -= 1
+                if depth == 0:
+                    self.i += 1
+                    return
+            self.i += 1
+
+
+def literal_after(src: str, marker: str, start: int = 0):
+    pos = src.index(marker, start) + len(marker)
+    return Parser(src, pos).value()
+
+
+# --- Forms (port of a.FORMS: four entries are generated by .map in the bundle) ---
+
+def expand_forms(raw: list, types_fr: dict) -> list[dict]:
+    forms = []
+    for item in raw:
+        if not isinstance(item, Spread):
+            forms.append(item)
+            continue
+        first = item[0][0]
+        if first == "heat":  # Rotom
+            forms += [{"id": 47901 + i, "base": 479, "slug": f"rotom-{k}", "form": f"Forme {fr}",
+                       "types": ["electric", t], "move": mv,
+                       "stats": {"hp": 50, "atk": 65, "def": 107, "spa": 105, "spd": 107, "spe": 86}}
+                      for i, (k, fr, t, mv) in enumerate(item)]
+        elif first == "fire":  # Arceus plates
+            forms += [{"id": 49301 + i, "base": 493, "slug": f"arceus-{t}", "form": types_fr[t],
+                       "types": [t], "plate": t} for i, (t, _fr) in enumerate(item)]
+        elif first == "summer":  # Deerling / Sawsbuck seasons
+            for i, (k, fr) in enumerate(item):
+                forms += [{"id": 58501 + i, "base": 585, "slug": f"deerling-{k}", "form": f"Forme {fr}",
+                           "types": ["normal", "grass"], "evo": [{"to": 58601 + i, "level": 34}]},
+                          {"id": 58601 + i, "base": 586, "slug": f"sawsbuck-{k}", "form": f"Forme {fr}",
+                           "types": ["normal", "grass"]}]
+        elif first == "douse":  # Genesect drives
+            forms += [{"id": 64901 + i, "base": 649, "slug": f"genesect-{k}", "form": f"Module {fr}",
+                       "types": ["bug", "steel"], "techno": t} for i, (k, fr, t) in enumerate(item)]
+        else:
+            raise ValueError(f"unknown FORMS generator starting with {first!r}; bundle changed")
+    return forms
+
+
+def build(src: str):
+    dex_list = literal_after(src, "a.POKEDEX=")
+    evolutions = {int(k): v for k, v in literal_after(src, "a.EVOLUTIONS=").items()}
+    moves = literal_after(src, "a.MOVES=")
+    types_fr = {k: v["fr"] for k, v in literal_after(src, "a.TYPES=").items()}
+    chart = literal_after(src, "a.TYPE_CHART=")
+    cfg_at = src.index("a.CONFIG={")
+    cfg = {key: literal_after(src, f",{key}:", cfg_at) for key in (
+        "MOVE_POWER_OVERRIDES", "SIGNATURE_POWER", "MULTI_HIT", "MULTI_HIT_ODDS", "MOVE_LEVELS",
+        "MOVE_FLOOR_FROM", "MOVE_RECHARGE", "MOVE_BLACKLIST", "ACC_CURVE", "TIER_MIN", "TIERS",
+        "SHINY_STAT_BONUS", "UNDERGROUND", "LEGEND_ZONE", "STATUS_MOVE_CHANCE", "STATUS_FX",
+        "BOSS_STATUS", "ENEMY_HP_PER_ALLY", "ELITE")}
+    sinnoh = re.search(r'key:"sinnoh",[^}]*?dex:\[(\d+),(\d+)\]', src)
+    sinnoh_lo, sinnoh_hi = int(sinnoh.group(1)), int(sinnoh.group(2))
+
+    # The scorer's chart must be the game's chart.
+    for atk in TYPE_CHART:
+        for dfn in TYPE_CHART:
+            game = chart.get(atk.lower(), {}).get(dfn.lower(), 1)
+            assert effectiveness(atk, (dfn,)) == game, f"type chart differs: {atk}->{dfn}"
+    assert cfg["SHINY_STAT_BONUS"] == 0.1
+    assert (cfg["STATUS_MOVE_CHANCE"], cfg["STATUS_FX"]["DOT_TURNS"], cfg["BOSS_STATUS"]["HURT"],
+            cfg["BOSS_STATUS"]["DOT_TURNS"], cfg["ENEMY_HP_PER_ALLY"]) == (0.3, 5, 60, 4, 0.7),         "status rules changed: update scorer.py"
+
+    # a.STATUS: move -> [status, chance %]; type immunities; chance caps (effectOf/capOf).
+    status_at = src.index("a.STATUS=function(){const s=")
+    status_table = literal_after(src, "a.STATUS=function(){const s=")
+    immune = literal_after(src, ",f=", status_at)
+    assert immune == {"burn": ["fire"], "poison": ["poison", "steel"], "freeze": ["ice"],
+                      "paralysis": [], "sleep": [], "confusion": []}, "status immunities changed"
+    caps_at = src.index("const ha=", status_at)
+    caps = literal_after(src, "const ha=", status_at)
+    signature = set(literal_after(src, "new Set(", caps_at))
+
+    # a.SPECIALS: event copies flagged unique (kept for family counts, never output).
+    specials = literal_after(src, "a.SPECIALS=function(){const s=")
+    by_id = {p["id"]: p for p in dex_list}
+    for sp in specials:
+        dex_list.append({**by_id[sp["base"]], "id": sp["id"], "num": sp["base"], "name": sp["name"],
+                         "legendary": False, "mythical": False, "unique": True})
+    # a.FORMS
+    forms = expand_forms(literal_after(src, "a.FORMS=function(){const f="), types_fr)
+    for fm in forms:
+        if "evo" in fm:
+            evolutions[fm["id"]] = fm["evo"]
+    for fm in forms:
+        base = by_id[fm["base"]]
+        rec = {**base, "id": fm["id"], "num": fm["base"], "types": fm["types"], "key": fm["slug"],
+               "name": fm["form"] if fm.get("full") else f"{base['name']} ({fm['form']})"}
+        if "stats" in fm:
+            rec["stats"] = fm["stats"]
+        learn = base["learn"]
+        for tag, move in (("plate", "judgment"), ("techno", "techno-blast")):
+            if fm.get(tag) and move in moves:
+                typed = f"{move}-{fm[tag]}"
+                moves[typed] = {**moves[move], "type": fm[tag]}
+                learn = [[lv, typed if m == move else m] for lv, m in learn]
+        extra = [m for m in [fm.get("move"), *fm.get("moves", [])] if m and m in moves]
+        rec["learn"] = learn + [[50, m] for m in extra]
+        dex_list.append(rec)
+
+    dex = {p["id"]: p for p in dex_list}
+
+    # Game module: family links replace two evolutions, three species get extra moves.
+    family_links = {137: [233], 233: [474]}
+    for k, kids in family_links.items():
+        kept = [e for e in evolutions.get(k, []) if e["to"] not in kids]
+        if kept:
+            evolutions[k] = kept
+        else:
+            evolutions.pop(k, None)
+    for k, extra in {360: [[1, "confusion"]], 202: [[1, "confusion"], [40, "psychic"]],
+                     235: [[1, "tackle"], [30, "body-slam"]]}.items():
+        dex[k]["learn"] = dex[k]["learn"] + [e for e in extra if e[1] in moves]
+
+    prevo = {}  # JS iterates integer keys ascending; first evolution into a species wins.
+    for k in sorted(evolutions):
+        for e in evolutions[k]:
+            prevo.setdefault(e["to"], k)
+    for k, kids in family_links.items():
+        for kid in kids:
+            prevo.setdefault(kid, k)
+
+    def raw_power(m: str) -> float:
+        power = moves.get(m, {}).get("power") or 0
+        hits = cfg["MULTI_HIT"].get(m)
+        if hits is None:
+            return power
+        if isinstance(hits, list):
+            return sum(hits)
+        if hits == "2-5":
+            return power * sum(p * (i + 2) for i, p in enumerate(cfg["MULTI_HIT_ODDS"]))
+        return power * hits
+
+    def learn_power(m):  # d(): overrides, then power x hits; signature ignored when learning
+        return cfg["MOVE_POWER_OVERRIDES"].get(m, raw_power(m))
+
+    def battle_power(m):  # aa(move, mon): signature power applies in battle
+        if m in cfg["SIGNATURE_POWER"]:
+            return cfg["SIGNATURE_POWER"][m]
+        return learn_power(m)
+
+    def accuracy(m):  # Ue(): damaging moves use the game's power-based accuracy curve
+        lo, hi, floor = cfg["ACC_CURVE"]
+        power = battle_power(m)
+        if power <= 0:
+            return (moves[m].get("acc") or 100) / 100
+        return (100 - (100 - floor) * min(1, max(0, power - lo) / (hi - lo))) / 100
+
+    # --- Rarity: port of Aa() ---
+    def non_baby_prevo(k):
+        p = prevo.get(k)
+        return p if p is not None and p in dex and not dex[p].get("baby") else None
+
+    tiers: dict[int, int] = {}
+
+    def tier(k: int) -> int:
+        if k in tiers:
+            return tiers[k]
+        p = dex[k]
+        if p.get("unique"):
+            t = 4
+        elif p.get("legendary") or p.get("mythical"):
+            t = 3
+        else:
+            cr = p["captureRate"]
+            t = 2 if cr <= 45 else 1 if cr <= 120 else 0
+            if not p.get("baby"):
+                pre = non_baby_prevo(k)
+                evolves = any(e["to"] in dex and not dex[e["to"]].get("legendary")
+                              and not dex[e["to"]].get("mythical") for e in evolutions.get(k, []))
+                depth, x = 0, pre
+                while x is not None:
+                    depth += 1
+                    x = non_baby_prevo(x)
+                if pre is not None:
+                    t = max(t, 1 if evolves else 2 if depth >= 2 else 1)
+                if pre is not None or not evolves:
+                    bst = sum(p["stats"].values())
+                    t = max(t, 2 if bst >= 500 else 1 if bst >= 450 else 0)
+                t = max(t, cfg["TIER_MIN"].get(str(k), 0))
+                if pre is not None:
+                    t = max(t, min(2, tier(pre)))
+        tiers[k] = t
+        return t
+
+    # --- Level-100 moves: port of the learnAll builder (membership only; levels all <= 100) ---
+    def root(k):
+        while k in prevo and prevo[k] in dex:
+            k = prevo[k]
+        return k
+
+    families: dict[str, set] = {}
+    for p in dex_list:
+        for _, m in p["learn"]:
+            families.setdefault(m, set()).add(root(p["id"]))
+
+    def floor_level(m):
+        power = learn_power(m)
+        if power < cfg["MOVE_FLOOR_FROM"]:
+            return 0
+        return next(lv for cap, lv in cfg["MOVE_LEVELS"] if power <= cap)
+
+    def strict_damaging(m):  # Z()
+        return (learn_power(m) > 0 and m not in cfg["MOVE_POWER_OVERRIDES"]
+                and m not in cfg["MOVE_BLACKLIST"])
+
+    def level_100_moves(p) -> list[str]:
+        def strength(m):  # ge(): uses the learner's base Atk/SpA
+            return learn_power(m) * (p["stats"]["atk"] if moves[m]["cat"] == "phys" else p["stats"]["spa"])
+
+        entries = [[lv, m] for lv, m in p["learn"]]
+        seen = {m for _, m in entries}
+        x = p["id"]
+        while x in prevo and prevo[x] in dex:
+            x = prevo[x]
+            for lv, m in dex[x]["learn"]:
+                if m not in seen:
+                    seen.add(m)
+                    entries.append([lv, m])
+        entries = [e for e in entries if e[1] in moves and e[1] not in cfg["MOVE_RECHARGE"]]
+        for e in entries:
+            if e[0] > 0:
+                e[0] = max(e[0], floor_level(e[1]))
+        dropped = set()
+        by_type: dict[str, list] = {}
+        for e in entries:
+            if strict_damaging(e[1]):
+                by_type.setdefault(moves[e[1]]["type"], []).append(e)
+        for group in by_type.values():
+            best = 0
+            for e in sorted((e for e in group if e[0] > 0), key=lambda e: (e[0], strength(e[1]))):
+                if strength(e[1]) > best:
+                    best = strength(e[1])
+                elif len(families[e[1]]) > 1:
+                    dropped.add(e[1])  # weaker same-type move learned later: the game removes it
+        damaging = [m for _, m in entries if m not in dropped
+                    and m not in cfg["MOVE_BLACKLIST"] and battle_power(m) > 0]
+        # bs(): the AI's status move is the LAST listed one in learn order (stable level sort);
+        # it ignores the blacklist, and banning moves in game lets the player pick another.
+        status = [m for _, m in sorted(entries, key=lambda e: e[0])
+                  if m in status_table and battle_power(m) <= 0]
+        assert not set(status) & set(cfg["MOVE_BLACKLIST"]), "blacklisted status move: order port"
+        return damaging, status
+
+    category = {"phys": "physical", "spec": "special"}
+    out_pokemon, used = [], set()
+    for p in dex_list:
+        if p.get("unique"):
+            continue
+        t = tier(p["id"])
+        mv, st = level_100_moves(p)
+        if not mv:
+            print(f"warning: {p['name']} has no damaging move at level 100; skipped", file=sys.stderr)
+            continue
+        used.update(mv, st)
+        rarity = cfg["TIERS"][t]["key"]
+        base = p.get("num", p["id"])
+        out_pokemon.append({
+            "id": p["key"], "name": p["name"], "dex": p["id"],
+            "types": [x.capitalize() for x in p["types"]],
+            "base_stats": {"hp": p["stats"]["hp"], "attack": p["stats"]["atk"],
+                           "defense": p["stats"]["def"], "special_attack": p["stats"]["spa"],
+                           "special_defense": p["stats"]["spd"], "speed": p["stats"]["spe"]},
+            "rarity": rarity,
+            "shiny_eligible": rarity != "legendary" and base not in SHINY_LOCKED_BASES,
+            # Underground U(): ids within completed regions (all: <= 649, so never forms), not
+            # legendary/mythical/baby/unique, and fully evolved.
+            "underground": (p["id"] <= MAX_DEX and rarity != "legendary" and not p.get("baby")
+                            and not any(e["to"] <= MAX_DEX and e["to"] in dex
+                                        for e in evolutions.get(p["id"], []))),
+            "moves": mv + st,  # status moves last, in the game's learn order
+        })
+    # Bosses: the elite tier-5 fight of every legendary zone and roaming legendary (a.LegendZones
+    # ZONES / ROAM_ZONES). Elite fights are zone fights; eliteKnobs(): hp = zone hp x ELITE.HP.
+    lz, elite = cfg["LEGEND_ZONE"], cfg["ELITE"]
+    assert (lz["COUNTER"], lz["RAGE"], lz["BURST"]) == (0.3, 8, 1), "boss rules changed: update scorer.py"
+    assert (elite["HURT"]["5"], elite["RESIST"]["5"]) == (60, 0.6), "elite 5 rules changed: update scorer.py"
+    export = re.search(r"a\.LegendZones=\{ZONES:([\w$]+),.*?ROAM_ZONES:([\w$]+)", src)
+    out_bosses = []
+    by_dex = {p["dex"]: p for p in out_pokemon}
+    for var in export.groups():
+        start = src.rindex(f"{var}=[{{", 0, export.start())
+        zones = []
+        for item in literal_after(src, f"{var}=", start):
+            if not isinstance(item, Spread):
+                zones.append(item)
+            elif item[0][0] == "douse":  # Genesect drive zones: noElite
+                continue
+            elif isinstance(item[0][0], int):  # Therian forms: [species, name, hp, power]
+                zones += [{"id": t[0] * 100 + 1, "hp": t[2]} for t in item]
+            else:
+                raise ValueError(f"unknown zone generator {item[0]!r}; bundle changed")
+        for zone in zones:
+            assert not zone.get("elite"), "per-zone elite knobs: port eliteKnobs()"
+            if zone.get("noElite"):
+                continue
+            # A zone with `forms` rotates its boss weekly; knobs(): zone hp, then formKnobs.
+            for form in zone.get("forms", [zone["id"]]):
+                if form not in by_dex:
+                    print(f"warning: boss {form} not in roster; skipped", file=sys.stderr)
+                    continue
+                hp = zone.get("formKnobs", {}).get(str(form), {}).get("hp", zone.get("hp", lz["HP"]))
+                boss = {"id": by_dex[form]["id"], "hp": hp * elite["HP"]["5"]}
+                for key in ("counter", "burst"):
+                    if zone.get(key):
+                        assert battle_power(zone[key]) > 0, f"{zone[key]} is not a damaging move"
+                        used.add(zone[key])
+                        boss[key] = zone[key]
+                out_bosses.append(boss)
+
+    ug = cfg["UNDERGROUND"]
+    assert (ug["GUARD_EVERY"], ug["GUARD_MULT"]) == (10, 2), "guard rules changed: update scorer.py"
+
+    def guard_pool(types):  # $e(): top GUARD_POOL matching Sinnoh species by BST (stable sort)
+        pool = sorted((p for p in out_pokemon if p["underground"] and sinnoh_lo <= p["dex"] <= sinnoh_hi
+                       and set(p["types"]) & set(types)), key=lambda p: p["dex"])
+        pool.sort(key=lambda p: -sum(p["base_stats"].values()))
+        return [p["id"] for p in pool[:ug["GUARD_POOL"]]]
+
+    out_biomes = []
+    for t in ug["THEMES"]:
+        types = [x.capitalize() for x in t["types"]]
+        out_biomes.append({"id": t["key"], "name": t["name"], "types": types, "guards": guard_pool(types)})
+    def move_record(m):
+        rec = {"id": m, "name": moves[m]["name"], "type": moves[m]["type"].capitalize(),
+               "category": category[moves[m]["cat"]] if battle_power(m) > 0 else "status",
+               "power": battle_power(m), "accuracy": round(accuracy(m), 4)}
+        if m in status_table:
+            status, chance = status_table[m]
+            cap = caps["signature" if m in signature else "damaging" if battle_power(m) > 0 else "status"]
+            if battle_power(m) <= 0:  # bs(): the move's accuracy replaces the listed chance
+                chance, rec["accuracy"] = moves[m].get("acc") or chance, 1.0
+            rec["status"], rec["status_chance"] = status, min(chance, cap) / 100
+        return rec
+
+    out_moves = [move_record(m) for m in sorted(used)]
+    return out_pokemon, out_moves, out_biomes, out_bosses
+
+
+def main():
+    if "--bundle" in sys.argv:
+        src = Path(sys.argv[sys.argv.index("--bundle") + 1]).read_text(encoding="utf-8")
+    else:
+        boot = fetch(BOOT_URL)
+        url = re.search(r'js:"(https://[^"]+/bundle/app\.[0-9a-f]+\.js)"', boot).group(1)
+        print(f"bundle: {url}")
+        src = fetch(url)
+    pokemon, moves, biomes, bosses = build(src)
+    ids = [p["id"] for p in pokemon]
+    assert len(ids) == len(set(ids)), "duplicate pokemon ids"
+    OUT.mkdir(exist_ok=True)
+    for name, rows in (("pokemon", pokemon), ("moves", moves), ("biomes", biomes), ("bosses", bosses)):
+        with (OUT / f"{name}.json").open("w", encoding="utf-8") as f:
+            json.dump(rows, f, ensure_ascii=False, indent=1)
+    counts = {r: sum(p["rarity"] == r for p in pokemon) for r in ("common", "uncommon", "rare", "legendary")}
+    print(f"{len(pokemon)} pokemon {counts}, {len(moves)} moves, {len(biomes)} biomes, {len(bosses)} bosses -> {OUT}")
+
+
+if __name__ == "__main__":
+    main()
