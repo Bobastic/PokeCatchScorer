@@ -1,4 +1,4 @@
-"""Best underground teams per biome, A then B, with no Pokémon in two teams (once a day).
+"""Best underground teams per biome: the best alone, then A and B with no Pokémon in two teams (once a day).
 
   uv run teams.py  # Then uv run export.py: the page shows them atop each biome.
 
@@ -7,8 +7,8 @@ carries over, a member fainting mid-fight hands over to the next best, camps hea
 everyone, and the run ends when all three have fainted. A member's cost against an opponent
 is the share of its HP that the fight takes; a team is scored by how deep it gets from floor
 100 (every opponent level 100, stats +0.7%/floor, +0.2% from 200), over fixed random runs.
-The six A teams maximize their total floors together; the six B teams then do the same with
-the Pokémon left.
+The best team is each biome's own, repeats allowed. The six A teams maximize their total floors
+together; the six B teams then do the same with the Pokémon left.
 """
 
 import json
@@ -225,15 +225,19 @@ def main() -> None:
         a = assign(ex, preps, set(), [seeds(p, set()) for p in preps])
         used = {m for t in a for m in t}
         b = assign(ex, preps, used, [seeds(p, used) for p in preps])
-    total = {"A": 0.0, "B": 0.0}
-    for prep, ta, tb in zip(preps, a, b):
+        # Repeats allowed: searched from the A team too, so it's never worse than A.
+        best = [max(found, key=found.get) for found in
+                ex.map(search, [(p, seeds(p, set()) + [list(t)], set()) for p, t in zip(preps, a)])]
+    total = {"best": 0.0, "A": 0.0, "B": 0.0}
+    for prep, tbest, ta, tb in zip(preps, best, a, b):
         print(f"{prep['id']} {'/'.join(prep['types'])}: floors cleared from {START}")
-        for label, t in (("A", ta), ("B", tb)):
+        for label, t in (("best", tbest), ("A", ta), ("B", tb)):
             d = depth(t, prep["costs"], prep["final"], prep["wild"])
             total[label] += d
-            print(f"  {label} {d:5.1f}  {', '.join(names[m] for m in t)}")
-    print(f"total: A {total['A']:.1f}, B {total['B']:.1f} floors")
-    out = {prep["id"]: [[data.pokemon[m].id for m in t] for t in (ta, tb)] for prep, ta, tb in zip(preps, a, b)}
+            print(f"  {label:>4} {d:5.1f}  {', '.join(names[m] for m in t)}")
+    print(f"total: best {total['best']:.1f}, A {total['A']:.1f}, B {total['B']:.1f} floors")
+    ids = lambda t: [data.pokemon[m].id for m in t]
+    out = {prep["id"]: {"best": ids(tbest), "teams": [ids(ta), ids(tb)]} for prep, tbest, ta, tb in zip(preps, best, a, b)}
     (Path(__file__).parent / "data" / "teams.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
 
 

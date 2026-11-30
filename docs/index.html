@@ -69,6 +69,9 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .tag[aria-pressed="true"] { border-color: var(--c); background: var(--c); color: var(--c-ink, var(--on-color)); text-shadow: var(--c-shadow, var(--text-shadow)); }
 .btn { background: var(--panel); border-color: var(--line); border-width: 1px; border-radius: var(--rad-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .btn:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
+.search { height: var(--ctl); width: 120px; padding: 0 10px; font: inherit; font-size: var(--fs-5); color: var(--ink);
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--rad-2); }
+.search:focus { outline: none; border-color: var(--accent); }
 .btn.ico { font-size: var(--fs-7); padding: 0 10px; }
 .btn:disabled { color: var(--muted); opacity: .5; }
 .link { padding: 0; border: 0; color: var(--accent); font-weight: 600; text-align: left; }
@@ -147,17 +150,19 @@ section { margin-bottom: 10px; }
 .box li:nth-child(even) { background: color-mix(in srgb, var(--track) 45%, transparent); }
 .box li:hover { background: var(--hover); }
 /* Name and grade share a line when the column is wide, stack when narrow. */
-/* A biome's A and B teams, above its ranking. */
+/* A biome's best team, then its A and B teams, above its ranking. */
 /* Boss or biome header: a wash of its types' colors (--t1..3). */
 .box > header.typed { padding: 5px 4px; background: linear-gradient(100deg, color-mix(in srgb, var(--t1) 24%, transparent),
   color-mix(in srgb, var(--t2, var(--t1)) 16%, transparent), color-mix(in srgb, var(--t3, var(--t2, var(--t1))) 24%, transparent)); }
-.teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 8px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
-.teams > b { grid-column: 1 / -1; text-align: center; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 8px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
+.teams.solo { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
+.teams.solo .team { width: calc(50% - 4px); justify-self: center; }
+.teams > b { grid-column: 1 / -1; text-align: center; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; line-height: 12px; color: var(--muted); }
 /* Gold for A, silver for B. */
 .team { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px 3px 3px; border-radius: var(--rad-2);
   --t: var(--silver); background: color-mix(in srgb, var(--t) 10%, var(--track)); border: 1px solid color-mix(in srgb, var(--t) 45%, transparent); }
 .team:first-of-type { --t: var(--gold); }
-.team::before { content: attr(data-k); position: absolute; top: -6px; left: 6px; padding: 0 4px; border-radius: var(--rad-1);
+.team[data-k]::before { content: attr(data-k); position: absolute; top: -6px; left: 6px; padding: 0 4px; border-radius: var(--rad-1);
   font-size: var(--fs-1); font-weight: 800; line-height: 12px; background: var(--t); color: var(--on-light); }
 .team > span { display: flex; justify-content: center; overflow: hidden; border-radius: var(--rad-1); background: var(--panel); box-shadow: inset 0 -2px 0 var(--c); }
 .team > span:hover { background: var(--hover); }
@@ -221,6 +226,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
   </header>
   <div class="filters">
     <button class="btn ico" id="clear" data-tip="ui.reset">↺</button>
+    <input type="search" class="search" id="q" data-ph="ui.search" autocomplete="off" spellcheck="false">
     <div class="tags" id="types" role="group" data-aria="ui.type"></div>
     <div class="tags" id="rarity" role="group" data-aria="ui.rarity"></div>
   </div>
@@ -251,7 +257,7 @@ const RARITIES = ["common", "uncommon", "rare", "legendary"];
 // A boss's region is its species' home region (forms: dex = species × 100 + n).
 const REGIONS = [["Kanto", 151], ["Johto", 251], ["Hoenn", 386], ["Sinnoh", 493], ["Unys", 649]];
 const FIELDS = ["bosses", "biomes", "tower"];
-// Rows per boss or biome (and its tab's first cards); cards per +/−; Tower and Overall cards; bosses or biomes per page.
+// Bosses and Underground tabs' first cards; cards per +/−; Tower and Overall cards; bosses or biomes per page.
 const TOP = 20, STEP = 10, LONG = 50, PAGE = 6;
 
 // Every UI string, per language. Data names (Pokémon, moves, biomes) are French; D.en maps them to English.
@@ -273,7 +279,7 @@ const I18N = {
     tok: { hp: "PV", hit: "coup", use: "statut", dot: "dot", counter: "riposte", burst: "rafale", lock: "blocage", para: "para", conf: "conf",
       rounds: "tours", damage: "dégâts", faster: "devancés", actions: "actions", deaths: "K.O." },
     ui: {
-      built: d => `Données du ${d}`, type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
+      built: d => `Données du ${d}`, search: "Rechercher…", type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
       prev: "Précédent", next: "Suivant", close: "Fermer",
       help: "Les notes vont de 0 à 200 face à tous les Pokémon du même combat (100 = la médiane), donc les filtres ne les changent pas. " +
         "Score = moyenne des puissances offensive et défensive (Tour : et de la vitesse) ; le top d'un onglet = score moyen sur tous ses boss ou biomes ; " +
@@ -282,6 +288,7 @@ const I18N = {
     top: n => `Top ${n}`, more: n => `Afficher ${n} de plus`, less: n => `Afficher ${n} de moins`, empty: "Aucun Pokémon ne correspond à ces filtres.",
     score: "Score", shiny: "chromatique ×1,1", back: "← vue d'ensemble",
     detail: { bosses: "Par boss", biomes: "Par biome" },
+    best: "Meilleure équipe", bestTip: "Les 3 qui vont le plus loin ensemble dans ce biome, même s'ils sont dans l'équipe d'un autre biome",
     team: "Meilleures équipes (sans répétition)",
     teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour)",
     sub: {
@@ -356,7 +363,7 @@ const I18N = {
     tok: { hp: "HP", hit: "hit", use: "use", dot: "dot", counter: "counter", burst: "burst", lock: "lock", para: "para", conf: "conf",
       rounds: "rounds", damage: "damage", faster: "faster", actions: "actions", deaths: "KOs" },
     ui: {
-      built: d => `Data built ${d}`, type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters", theme: "Light / dark theme",
+      built: d => `Data built ${d}`, search: "Search…", type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters", theme: "Light / dark theme",
       prev: "Previous", next: "Next", close: "Close",
       help: "Grades are 0–200 against every Pokémon in the same fight (100 = the median), so filters don't change them. " +
         "Score = mean of the offensive and defensive scores (Tower: and speed); a tab's top = mean score over all its bosses or biomes; " +
@@ -365,6 +372,7 @@ const I18N = {
     top: n => `Top ${n}`, more: n => `Show ${n} more`, less: n => `Show ${n} fewer`, empty: "No Pokémon match these filters.",
     score: "Score", shiny: "shiny ×1.1", back: "← overview",
     detail: { bosses: "By boss", biomes: "By biome" },
+    best: "Best team", bestTip: "The 3 that go deepest together in this biome, even if they're in another biome's team",
     team: "Best teams (no repeats)",
     teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day)",
     sub: {
@@ -480,7 +488,7 @@ const TIP = {
 };
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
-const state = { tab: "overall", region: REGIONS[0][0], page: 0, off: 0, rarity: [], types: [], n: TOP, lang: "fr" };
+const state = { tab: "overall", region: REGIONS[0][0], page: 0, off: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr" };
 try { if (localStorage.getItem("lang") === "en") state.lang = "en"; } catch {}
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -488,12 +496,14 @@ function readHash() {
   if (REGIONS.some(([k]) => k === h.get("region"))) state.region = h.get("region");
   state.rarity = (h.get("rarity") || "").split(",").filter(r => RARITIES.includes(r));
   state.types = (h.get("types") || "").split(",").filter(t => TYPE_COLORS[t]);
+  state.q = h.get("q") || "";
 }
 function writeHash() {
   const h = new URLSearchParams({ tab: state.tab });
   if (state.tab === "bosses") h.set("region", state.region);
   if (state.rarity.length) h.set("rarity", state.rarity);
   if (state.types.length) h.set("types", state.types);
+  if (state.q) h.set("q", state.q);
   history.replaceState(null, "", "#" + h.toString().replace(/%2C/g, ","));
 }
 
@@ -504,10 +514,12 @@ function row(m, i, r) {
     sts.map(j => statusBadge(D.mdata[j][3], D.moves[j])).join("") + `</span><span class="pill">${nf(value(m, i))}</span></span></li>`;
 }
 
-// A biome's A and B teams (teams.py), best score first; a sprite opens its breakdown like a row.
-const teams = m => m.teams?.length ? `<div class="teams"><b title="${esc(T.teamTip)}">${T.team}</b>` + m.teams.map((t, k) => `<span class="team" data-k="${"AB"[k]}">` +
+// A biome's best team, then its A and B teams (teams.py), best score first; a sprite opens its breakdown like a row.
+const teamBlock = (m, title, tip, list, keys) => list.length ? `<div class="teams${list.length < 2 ? " solo" : ""}"><b title="${esc(tip)}">${title}</b>` +
+  list.map((t, k) => `<span class="team"${keys ? ` data-k="${keys[k]}"` : ""}>` +
   t.slice().sort((a, b) => value(m, b) - value(m, a)).map(i => `<span data-i="${i}" data-r="${mons[i].rarity}" title="${esc(mons[i].name)}">${sprite(mons[i], 32)}</span>`).join("") +
   `</span>`).join("") + `</div>` : "";
+const teams = m => teamBlock(m, T.best, T.bestTip, m.best?.length ? [m.best] : []) + teamBlock(m, T.team, T.teamTip, m.teams || [], "AB");
 
 function render() {
   const tab = TABS[state.tab], paged = tab.list.length > 0, n = state.n;
@@ -519,10 +531,13 @@ function render() {
   $("regions").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.region));
   $("rarity").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.rarity.includes(b.dataset.v)));
   $("types").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.types.includes(b.dataset.v)));
-  $("clear").disabled = !state.rarity.length && !state.types.length;
+  $("clear").disabled = !state.rarity.length && !state.types.length && !state.q;
+  if ($("q").value !== state.q) $("q").value = state.q;
 
+  const q = fold(state.q.trim());
   const ids = mons.map((_, i) => i).filter(i => (!state.rarity.length || state.rarity.includes(mons[i].rarity))
-    && (!state.types.length || mons[i].types.some(t => state.types.includes(t))));
+    && (!state.types.length || mons[i].types.some(t => state.types.includes(t)))
+    && (!q || fold(mons[i].name).includes(q)));
 
   // Top ranking: portrait cards with a gauge per grade.
   const shown = ids.slice().sort((a, b) => tab.score[b] - tab.score[a]);
@@ -565,7 +580,7 @@ function render() {
   $("pager").lastElementChild.disabled = state.page === pages - 1;
   $("detail").innerHTML = ids.length ? fights.slice(state.page * PAGE, (state.page + 1) * PAGE).map(([m, mi]) =>
     `<article class="box" data-m="${mi}"><header class="typed" title="${esc(TIP[state.tab](m))}" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${teams(m)}<ol>` +
-    rank(m, ids).slice(0, TOP).map((i, r) => row(m, i, r)).join("") + `</ol></article>`).join("") : "";
+    rank(m, ids).map((i, r) => row(m, i, r)).join("") + `</ol></article>`).join("") : "";
   writeHash();
 }
 
@@ -573,13 +588,16 @@ function render() {
 $("regions").innerHTML = REGIONS.map(([k]) => `<button class="tag" data-v="${k}" data-t="regions.${k}"></button>`).join("");
 $("rarity").innerHTML = RARITIES.map(k => `<button class="tag" data-v="${k}" data-r="${k}" data-t="rarities.${k}"></button>`).join("");
 $("types").innerHTML = Object.entries(TYPE_COLORS).map(([k, c]) => `<button class="tag" data-v="${k}" style="--c:${c}" data-t="types.${k}"></button>`).join("");
+// Case- and accent-insensitive: "lancar" finds Lançargot.
+const fold = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
 const set = patch => { Object.assign(state, patch); state.n = TABS[state.tab].top; state.off = 0; render(); };
 document.querySelector("nav").onclick = e => e.target.dataset.tab && set({ tab: e.target.dataset.tab, page: 0 });
 $("regions").onclick = e => e.target.dataset.v && set({ region: e.target.dataset.v, page: 0 });
 $("rarity").onclick = e => e.target.dataset.v && set({ rarity: toggle(state.rarity, e.target.dataset.v) });
 $("types").onclick = e => e.target.dataset.v && set({ types: toggle(state.types, e.target.dataset.v) });
-$("clear").onclick = () => set({ rarity: [], types: [] });
+$("clear").onclick = () => set({ rarity: [], types: [], q: "" });
+$("q").oninput = e => set({ q: e.target.value });
 $("more").onclick = () => { state.n += STEP; render(); };
 $("less").onclick = () => { state.n -= STEP; render(); };
 $("prev").onclick = () => { state.off -= state.n; render(); };
@@ -745,6 +763,7 @@ function applyLang() {
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = lookup(el.dataset.t);
   for (const el of document.querySelectorAll("[data-tip]")) el.title = el.ariaLabel = lookup(el.dataset.tip);
   for (const el of document.querySelectorAll("[data-aria]")) el.ariaLabel = lookup(el.dataset.aria);
+  for (const el of document.querySelectorAll("[data-ph]")) el.placeholder = el.ariaLabel = lookup(el.dataset.ph);
   for (const b of $("lang").children) b.setAttribute("aria-pressed", b.dataset.v === state.lang);
   $("version").textContent = "v" + D.version;
   $("built").textContent = T.ui.built(new Date(D.built + "T00:00").toLocaleDateString(T.locale, { dateStyle: "long" }));
