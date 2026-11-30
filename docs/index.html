@@ -89,6 +89,13 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .chip { background: var(--c); color: var(--on-color); text-shadow: var(--text-shadow); font-size: var(--fs-2); font-weight: 600;
   border-radius: var(--rad-1); padding: 1px 6px; }
 .chip.sm { font-size: var(--fs-1); padding: 0 4px; }
+/* Type chip hover popup: a popover, so it shows above the modal dialog too. */
+.tt { position: fixed; inset: auto; margin: 0; pointer-events: none; max-width: 300px; padding: 8px 10px; font-size: var(--fs-3);
+  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--rad-2); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+.tt:popover-open { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; }
+.tt .chips { flex-wrap: wrap; }
+.tt i { grid-column: 1 / -1; font-style: normal; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tt i ~ i { margin-top: 4px; }
 .pill { background: var(--track); font-size: var(--fs-2); font-weight: 600; font-variant-numeric: tabular-nums; border-radius: var(--rad-1); padding: 0 5px; }
 .badge { --c: var(--muted); background: var(--c); color: var(--on-color); text-shadow: var(--text-shadow); border: 1px solid var(--c); border-radius: var(--rad-1); font-size: var(--fs-1); font-weight: 700;
   display: inline-block; line-height: 11px; vertical-align: 1px;
@@ -242,6 +249,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
   </section>
 </div>
 <dialog id="dlg"></dialog>
+<div class="tt" id="tt" popover="manual"></div>
 <script src="scores.js"></script>
 <script>
 const D = window.SCORES, K = D.k, C = D.chasm;  // K: game constants shown in the formulas; C: the chapter tab.
@@ -280,7 +288,8 @@ const I18N = {
       rounds: "tours", damage: "dégâts", faster: "devancés", actions: "actions", deaths: "K.O." },
     ui: {
       built: d => `Données du ${d}`, search: "Rechercher…", type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
-      prev: "Précédent", next: "Suivant", close: "Fermer",
+      prev: "Précédent", next: "Suivant", close: "Fermer", def: "Défense", weak: "Faible", resist: "Résiste", immune: "Immunisé",
+      atk: "Attaque", strong: "Super efficace", feeble: "Peu efficace", none: "Sans effet",
       help: "Les notes vont de 0 à 200 face à tous les Pokémon du même combat (100 = la médiane), donc les filtres ne les changent pas. " +
         "Score = moyenne des puissances offensive et défensive (Tour : et de la vitesse) ; le top d'un onglet = score moyen sur tous ses boss ou biomes ; " +
         "Général = moyenne des scores Boss, Souterrain et Tour. Sprites du site du jeu.",
@@ -312,7 +321,7 @@ const I18N = {
       run: "par passage, tout compris", boss: l => `contre l'équipe de ${l}`, slow: "Où il perd le plus de temps",
       each: (t, n) => `${t} actions × ${n}/passage`, deaths: n => `par passage, ${n} actions chacun`,
     },
-    wild: n => `${n} adversaires sauvages`, guards: n => `${n} gardiens`, guard: "GARDIEN",
+    guard: "GARDIEN",
     boss: {
       ctx: b => `contre ${b} · élite 5`,
       offDesc: b => `La part des PV de ${b} retirée par tour, attaques et dégâts de statut compris.`,
@@ -364,7 +373,8 @@ const I18N = {
       rounds: "rounds", damage: "damage", faster: "faster", actions: "actions", deaths: "KOs" },
     ui: {
       built: d => `Data built ${d}`, search: "Search…", type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters", theme: "Light / dark theme",
-      prev: "Previous", next: "Next", close: "Close",
+      prev: "Previous", next: "Next", close: "Close", def: "Defense", weak: "Weak", resist: "Resists", immune: "Immune",
+      atk: "Attack", strong: "Super effective", feeble: "Not very effective", none: "No effect",
       help: "Grades are 0–200 against every Pokémon in the same fight (100 = the median), so filters don't change them. " +
         "Score = mean of the offensive and defensive scores (Tower: and speed); a tab's top = mean score over all its bosses or biomes; " +
         "Overall = mean of the Bosses, Underground and Tower scores. Sprites from the game's site.",
@@ -396,7 +406,7 @@ const I18N = {
       run: "per run, everything included", boss: l => `against ${l}'s team`, slow: "Where it loses the most time",
       each: (t, n) => `${t} actions × ${n}/run`, deaths: n => `per run, ${n} actions each`,
     },
-    wild: n => `${n} wild opponents`, guards: n => `${n} guards`, guard: "GUARD",
+    guard: "GUARD",
     boss: {
       ctx: b => `vs ${b} · elite 5`,
       offDesc: b => `How much of ${b}'s HP it removes per round, with attacks and status damage.`,
@@ -443,7 +453,7 @@ const kf = x => x.toLocaleString(T.locale);  // A game constant, as is.
 const pct = x => nf(x * 100, x < 0.1 ? 2 : 1) + T.pct;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const $ = id => document.getElementById(id);
-const chips = (types, size = "") => `<span class="chips">${types.map(t => `<span class="chip ${size}" style="--c:${TYPE_COLORS[t]}">${T.types[t]}</span>`).join("")}</span>`;
+const chips = (types, size = "") => `<span class="chips">${types.map(t => `<span class="chip ${size}" data-type="${t}" style="--c:${TYPE_COLORS[t]}">${T.types[t]}</span>`).join("")}</span>`;
 const statusBadge = (st, tip) => `<span class="badge" style="--c:${STATUS_COLORS[st]}" title="${esc(tip)}">${T.statusTag[st]}</span>`;
 const move = j => j >= 0 ? esc(D.moves[j]) : "—";
 
@@ -476,15 +486,10 @@ const TABS = {
 };
 for (const f of [...FIELDS, "chasm"]) TABS[f].score = mons.map((_, i) => value(TABS[f].grades, i));
 TABS.overall.score = mons.map((_, i) => FIELDS.reduce((a, f) => a + TABS[f].score[i], 0) / FIELDS.length);
-// Column header and its tooltip, per boss or biome.
+// Column header, per boss or biome.
 const HEAD = {
   bosses: b => `${sprite(bossMon(b), 40)}<div class="nm"><h3>${esc(bossMon(b).name)}</h3>${chips(bossMon(b).types, "sm")}</div>`,
   biomes: b => `<div class="nm center"><h3>${esc(b.name)}</h3>${chips(b.types, "sm")}</div>`,
-};
-const TIP = {
-  bosses: b => [bossMon(b).name, T.regions[region(b)], `${T.tok.hp} ×${kf(b.hp)}`,
-    b.counter >= 0 && `${T.tok.counter} ${D.moves[b.counter]}`, b.burst >= 0 && `${T.tok.burst} ${D.moves[b.burst]}`].filter(Boolean).join(" · "),
-  biomes: b => [b.name, T.wild(b.opponents), T.guards(b.guards.length)].join(" · "),
 };
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
@@ -550,7 +555,7 @@ function render() {
   $("overall-sub").classList.toggle("help", !!tip);
   $("rows").innerHTML = shown.slice(off, off + n).map((i, r) => {
     const p = mons[i];
-    return `<div class="pc" data-i="${i}" data-r="${p.rarity}" title="${T.rarities[p.rarity]}"><span class="rk">${off + r + 1}</span>` +
+    return `<div class="pc" data-i="${i}" data-r="${p.rarity}"><span class="rk">${off + r + 1}</span>` +
       `<span class="sc on-c" title="${T.score}">${Math.round(tab.score[i])}</span>${sprite(p, 48)}` +
       `<span class="name">${esc(p.name)}</span>${chips(p.types, "sm")}` +
       (state.tab === "chasm" ? `<span class="per muted">${T.chasm.per(nf(C.x[i][0]))}</span>` : "") + `<div class="gauges">` +
@@ -579,7 +584,7 @@ function render() {
   $("pager").firstElementChild.disabled = state.page === 0;
   $("pager").lastElementChild.disabled = state.page === pages - 1;
   $("detail").innerHTML = ids.length ? fights.slice(state.page * PAGE, (state.page + 1) * PAGE).map(([m, mi]) =>
-    `<article class="box" data-m="${mi}"><header class="typed" title="${esc(TIP[state.tab](m))}" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${teams(m)}<ol>` +
+    `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${teams(m)}<ol>` +
     rank(m, ids).map((i, r) => row(m, i, r)).join("") + `</ol></article>`).join("") : "";
   writeHash();
 }
@@ -587,7 +592,7 @@ function render() {
 // Controls. Labels are filled in by applyLang.
 $("regions").innerHTML = REGIONS.map(([k]) => `<button class="tag" data-v="${k}" data-t="regions.${k}"></button>`).join("");
 $("rarity").innerHTML = RARITIES.map(k => `<button class="tag" data-v="${k}" data-r="${k}" data-t="rarities.${k}"></button>`).join("");
-$("types").innerHTML = Object.entries(TYPE_COLORS).map(([k, c]) => `<button class="tag" data-v="${k}" style="--c:${c}" data-t="types.${k}"></button>`).join("");
+$("types").innerHTML = Object.entries(TYPE_COLORS).map(([k, c]) => `<button class="tag" data-v="${k}" data-type="${k}" style="--c:${c}" data-t="types.${k}"></button>`).join("");
 // Case- and accent-insensitive: "lancar" finds Lançargot.
 const fold = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
@@ -735,6 +740,23 @@ function openDetail(i, mi) {
   $("dlg").dataset.i = i;
   if (!$("dlg").open) $("dlg").showModal();
 }
+// Type chip hover: the type's matchups as an attacker, then as a defender.
+const eff = (a, d) => { const [s, r, i] = D.chart[a]; return i.includes(d) ? 0 : s.includes(d) ? 2 : r.includes(d) ? .5 : 1; };
+document.addEventListener("mouseover", e => {
+  const tt = $("tt"), c = e.target.closest?.("[data-type]");
+  if (tt.matches(":popover-open")) tt.hidePopover();  // Hide then show, so it stays above a dialog opened since.
+  if (!c) return;
+  const t = c.dataset.type, rows = (head, f, ...ks) => `<i>${T.ui[head]}</i>` + ks.map(([k, m]) => {
+    const ts = Object.keys(D.chart).filter(x => f(x) === m);
+    return ts.length ? `<b>${T.ui[k]}</b>${chips(ts, "sm")}` : "";
+  }).join("");
+  tt.innerHTML = rows("atk", d => eff(t, d), ["strong", 2], ["feeble", .5], ["none", 0]) +
+    rows("def", a => eff(a, t), ["weak", 2], ["resist", .5], ["immune", 0]);
+  tt.showPopover();
+  const r = c.getBoundingClientRect(), w = tt.offsetWidth, h = tt.offsetHeight;
+  tt.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+  tt.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + "px";
+});
 $("rows").onclick = e => { const r = e.target.closest("[data-i]"); if (r) openDetail(+r.dataset.i, null); };
 $("detail").onclick = e => {
   const r = e.target.closest("[data-i]");

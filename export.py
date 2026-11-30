@@ -135,6 +135,8 @@ def main() -> None:
         # Per move: [type, power, category, status, status chance, accuracy], for the popup and row tags.
         "mdata": [[m.type, round(m.power), m.category, m.status, sig(m.status_chance), sig(m.accuracy)]
                   for m in map(known.get, moves)],
+        # Attacking type: [super-effective targets, resisted targets, immune targets], for the type chip popup.
+        "chart": {a: [sorted(g) for g in groups] for a, groups in sc.TYPE_CHART.items()},
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
         "bosses": bosses, "biomes": biomes, "tower": tower, "chasm": chasm,
     }
