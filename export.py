@@ -66,12 +66,15 @@ def main() -> None:
         top = lambda pairs: [[index[o.id], sig(v), int(o.stats != roster[index[o.id]].stats)] for o, v in pairs]
         return [sig(s.rounds), round(s.incoming), top(s.slowest), top(s.hardest), sig(s.speed or 0)]
 
+    teams_file = ROOT / "data" / "teams.json"  # From teams.py: [A, B] per biome.
+    teams = json.loads(teams_file.read_text(encoding="utf-8")) if teams_file.exists() else {}
     biomes = []
     for biome_id, types in data.biomes.items():
         guards = data.guards.get(biome_id, ())
         scores = [sc.underground_scores(c, types, roster, guards) for c in roster]
         biomes.append({"id": biome_id, "name": biome_names[biome_id], "types": types,
                        "guards": [g.id for g in guards], "opponents": scores[0].opponents, **grades(scores),
+                       "teams": [[index[t] for t in team] for team in teams.get(biome_id, [])],
                        "x": [pool(s) for s in scores]})
 
     opponents, weights = sc.tower_pool(roster)

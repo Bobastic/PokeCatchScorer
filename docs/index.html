@@ -16,6 +16,7 @@
   --bar-o: #e8854f; --bar-d: #5b93e6; --bar-s: #4cbc8a;  /* Offense, defense, speed. */
   --f-bosses: #f07ab0; --f-biomes: #52c690; --f-tower: #6aa0f0;  /* The Overall tab's three fields. */
   --r-common: #f2f2f2; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800;
+  --gold: #e3b341; --silver: #aab2c0;  /* A and B teams. */
   --c0: #f08a55; --c1: #b48cf0; --c2: #52c690; --c3: #6aa0f0; --c4: #f07ab0;  /* Formula parts. */
   --fs-1: 10px; --fs-2: 11px; --fs-3: 12px; --fs-4: 13px; --fs-5: 14px; --fs-6: 16px; --fs-7: 18px;
   --rad-1: 4px; --rad-2: 6px; --rad-3: 10px; --rad-4: 14px; --rad-pill: 999px;
@@ -29,6 +30,7 @@
   --bar-o: #e0713b; --bar-d: #3d7bd6; --bar-s: #3aa676;
   --f-bosses: #c2417a; --f-biomes: #23935f; --f-tower: #2f6fcf;
   --r-common: #c4c4c8;
+  --gold: #c08a12; --silver: #8a93a3;
   --c0: #d4602a; --c1: #8a55d0; --c2: #23935f; --c3: #2f6fcf; --c4: #c2417a;
 }
 
@@ -144,6 +146,20 @@ section { margin-bottom: 10px; }
 .box li:nth-child(even) { background: color-mix(in srgb, var(--track) 45%, transparent); }
 .box li:hover { background: var(--hover); }
 /* Name and grade share a line when the column is wide, stack when narrow. */
+/* A biome's A and B teams, above its ranking. */
+/* Boss or biome header: a wash of its types' colors (--t1..3). */
+.box > header.typed { padding: 5px 4px; background: linear-gradient(100deg, color-mix(in srgb, var(--t1) 24%, transparent),
+  color-mix(in srgb, var(--t2, var(--t1)) 16%, transparent), color-mix(in srgb, var(--t3, var(--t2, var(--t1))) 24%, transparent)); }
+.teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 8px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
+.teams > b { grid-column: 1 / -1; text-align: center; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+/* Gold for A, silver for B. */
+.team { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px 3px 3px; border-radius: var(--rad-2);
+  --t: var(--silver); background: color-mix(in srgb, var(--t) 10%, var(--track)); border: 1px solid color-mix(in srgb, var(--t) 45%, transparent); }
+.team:first-of-type { --t: var(--gold); }
+.team::before { content: attr(data-k); position: absolute; top: -6px; left: 6px; padding: 0 4px; border-radius: var(--rad-1);
+  font-size: var(--fs-1); font-weight: 800; line-height: 12px; background: var(--t); color: var(--on-light); }
+.team > span { display: flex; justify-content: center; overflow: hidden; border-radius: var(--rad-1); background: var(--panel); box-shadow: inset 0 -2px 0 var(--c); }
+.team > span:hover { background: var(--hover); }
 .who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 4px; line-height: 14px; font-size: var(--fs-3); }
 
 /* Breakdown popup. */
@@ -264,10 +280,12 @@ const I18N = {
     top: n => `Top ${n}`, more: n => `Afficher ${n} de plus`, less: n => `Afficher ${n} de moins`, empty: "Aucun Pokémon ne correspond à ces filtres.",
     score: "Score", shiny: "chromatique ×1,1", back: "← vue d'ensemble",
     detail: { bosses: "Par boss", biomes: "Par biome" },
+    team: "Meilleures équipes (sans répétition)",
+    teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour)",
     sub: {
       overall: () => "moyenne des scores Boss, Souterrain et Tour",
       bosses: () => `moyenne sur les ${D.bosses.length} boss élite 5`,
-      biomes: () => `moyenne sur les ${D.biomes.length} biomes`,
+      biomes: () => `moyenne sur les ${D.biomes.length} biomes · notes individuelles, chaque Pokémon évalué seul`,
       tower: () => `${D.tower.opponents} adversaires possibles, pondérés par leur fréquence · un étage sur 10 est un étage de boss : l'un des 8 plus forts de ses types`,
     },
     towerTip: "Le thème de chaque étage est une paire de types au hasard, et ses adversaires sont tirés parmi tous les Pokémon de l'un ou l'autre type. " +
@@ -333,10 +351,12 @@ const I18N = {
     top: n => `Top ${n}`, more: n => `Show ${n} more`, less: n => `Show ${n} fewer`, empty: "No Pokémon match these filters.",
     score: "Score", shiny: "shiny ×1.1", back: "← overview",
     detail: { bosses: "By boss", biomes: "By biome" },
+    team: "Best teams (no repeats)",
+    teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day)",
     sub: {
       overall: () => "mean of the Bosses, Underground and Tower scores",
       bosses: () => `mean over all ${D.bosses.length} elite 5 bosses`,
-      biomes: () => `mean over all ${D.biomes.length} biomes`,
+      biomes: () => `mean over all ${D.biomes.length} biomes · individual grades, each Pokémon rated on its own`,
       tower: () => `${D.tower.opponents} possible opponents, weighted by how often each shows up · every 10th floor is a boss floor: one of the 8 strongest of its types`,
     },
     towerTip: "Each floor's theme is a random pair of types, and its opponents are drawn from every Pokémon of either type. " +
@@ -457,6 +477,11 @@ function row(m, i, r) {
     sts.map(j => statusBadge(D.mdata[j][3], D.moves[j])).join("") + `</span><span class="pill">${nf(value(m, i))}</span></span></li>`;
 }
 
+// A biome's A and B teams (teams.py), best score first; a sprite opens its breakdown like a row.
+const teams = m => m.teams?.length ? `<div class="teams"><b title="${esc(T.teamTip)}">${T.team}</b>` + m.teams.map((t, k) => `<span class="team" data-k="${"AB"[k]}">` +
+  t.slice().sort((a, b) => value(m, b) - value(m, a)).map(i => `<span data-i="${i}" data-r="${mons[i].rarity}" title="${esc(mons[i].name)}">${sprite(mons[i], 32)}</span>`).join("") +
+  `</span>`).join("") + `</div>` : "";
+
 function render() {
   const tab = TABS[state.tab], paged = tab.list.length > 0, n = state.n;
   // [label, bar class, values] per gauge.
@@ -510,7 +535,7 @@ function render() {
   $("pager").firstElementChild.disabled = state.page === 0;
   $("pager").lastElementChild.disabled = state.page === pages - 1;
   $("detail").innerHTML = ids.length ? fights.slice(state.page * PAGE, (state.page + 1) * PAGE).map(([m, mi]) =>
-    `<article class="box" data-m="${mi}"><header title="${esc(TIP[state.tab](m))}">${HEAD[state.tab](m)}</header><ol>` +
+    `<article class="box" data-m="${mi}"><header class="typed" title="${esc(TIP[state.tab](m))}" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${teams(m)}<ol>` +
     rank(m, ids).slice(0, TOP).map((i, r) => row(m, i, r)).join("") + `</ol></article>`).join("") : "";
   writeHash();
 }

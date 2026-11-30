@@ -10,6 +10,7 @@ uv run rank.py boss mewtwo --rarity legendary      # best legendary against Mewt
 uv run rank.py biome dark --rarity uncommon        # best uncommon for the Obscurs biome
 uv run rank.py tower --type Flying --sort speed    # Flying types for the tower, by speed
 uv run rank.py tower --floor 140 --rarity common   # tower floor 140 (opponents ranked up)
+uv run teams.py                                    # A and B underground teams per biome into data/teams.json (~1 min), before export.py
 uv run python -m unittest -v test_scorer
 ```
 
@@ -31,7 +32,7 @@ uv run python -m unittest -v test_scorer
 
 ## Game rules
 
-Verified in the game code (build `406d1bf388`, 2026-11-27) unless marked *(player)*: confirmed in-game by a player.
+Verified in the game code (build `355cbfe644`, 2026-11-30) unless marked *(player)*: confirmed in-game by a player.
 
 **Roster and stats**
 - 649 species (Gen 1–5) plus forms (Rotom ×5, Deoxys, Giratina-O, Shaymin-S, Arceus ×16, Kyurem B/W, Therians, Meloetta-P, Genesect ×4, Wormadam, Gastrodon, Deerling/Sawsbuck, Castform). Ditto (Transform only) and the event-only `unique` Pikachu are skipped.
@@ -57,8 +58,10 @@ Verified in the game code (build `406d1bf388`, 2026-11-27) unless marked *(playe
 
 **Underground**: teams of three; up to twelve expeditions a day; each Pokémon goes once a day *(player)*.
 - **Biomes**: Inondés Water/Grass/Electric, Volcaniques Fire/Rock/Ground, Cristaux Ice/Psychic/Steel, Obscurs Ghost/Dark/Poison, Anciens Dragon/Fighting, Galeries Normal/Bug/Flying.
-- **Opponents**: a uniform random pick per floor among matching species that are non-legendary, non-baby, fully evolved and base forms only (ids ≤ 649; assumes every region is completed). Opponent level is `min(100, 30 + 0.7·(floor−1))`, and stats grow +0.7%/floor past that.
+- **Opponents**: a uniform random pick per floor among matching species that are non-legendary, non-baby, fully evolved and base forms only (ids ≤ 649; assumes every region is completed). Opponent level is `min(100, 30 + 0.7·(floor−1))`, and stats grow +0.7%/floor past that (floor 101), then +0.2%/floor from floor 200.
+- **Start floor**: a run can start at floor 25, 50, 75, 100 or 150 (loot ×1.05–1.3 from floor 50). From floor 100 every opponent is level 100, as scored.
 - **Guards**: every 10th floor adds a heal and then a guard: one of the 10 highest-BST matching Sinnoh species, with all stats ×2.
+- **Runs**: a run ends when the whole team faints. Any floor also has a 17% chance of a camp (full heal). Fainted members only slow the pace (each floor takes ×1.2 with two left, ×1.8 with one). None of this changes a single fight, so the grades ignore it.
 
 **Battle Tower**
 - **Your team**: all your Pokémon (one per species) at level ≥ floor level − 10, ordered by total stats; there's no way to reorder it *(player)*. For each enemy, the game sends whichever of the **6 strongest living** has the best type-matchup score: your best move's effectiveness (+3 strong, −3 resisted, −5 immune), then the enemy's types against you (−2 exposed, +2 resists). The main dev plans to rework this swap logic *(player)*.
@@ -87,6 +90,10 @@ Verified in the game code (build `406d1bf388`, 2026-11-27) unless marked *(playe
 - **Geometric means** over opponents (rounds to KO, incoming hit), so a ×2 matchup and a ×½ one cancel out as on the type chart. An arithmetic mean lets the bad matchups dominate, which favoured all-neutral types like Normal. An opponent immune to all of a candidate's moves counts as the game's 200-round limit (it would fall back to Struggle); an opponent that can't hurt the candidate counts as a 1-damage hit.
 - **Grades**: every index maps to a 0–200 grade within its matchup: `200 × xᵏ / (xᵏ + medianᵏ)` with `k = log2 3`, so the median candidate gets 100, twice the median 150 and half of it 50; 0 stays 0 and ∞ becomes 200. The baseline is the full roster, before filters. A tab's top ranking is the mean grade over its bosses or biomes: each grade is relative to its own matchup, so the mean rewards doing well everywhere rather than raw strength against one opponent.
 - **Deliberately not modeled**: zone damage multipliers (shared by every candidate of a boss), the burst's whole-team move choice, the boss's own status moves (used 30% of the time when they can land), status stat drops and skipped enemy turns, status overlap in a team (a boss holds one major status at a time: a second status user makes it more consistent, a third adds little; the game's auto-team counts the second at half), boss floors' +2 tower rank points, per-floor level/stat scaling (it's shared by every opponent on a floor and cancels out of the grades) and the tower's auto-switch (it depends on your other Pokémon, and the dev plans to rework it).
+
+## Underground teams (`teams.py`)
+
+An underground fight is 1v1: against a single wild opponent the game sends the living member with the best matchup (auto-switch, on by default), so a team is worth more than its members' scores. `teams.py` simulates runs from floor 100: a member's cost against an opponent is the share of its HP the fight takes (hits taken, one fewer when it moves first, ×0.9 trainer damage), HP carries over, a member fainting mid-fight hands the rest of the fight to the next best, camps revive everyone, and the run ends when all three have fainted. A Pokémon goes once a day, so no Pokémon is in two teams: the six A teams together clear the most floors in total, then the six B teams do the same with the Pokémon left. Every form counts as its own Pokémon. Floors are at rank 0, so only the comparison between teams means something. The A team beats the top 3 by score in every biome, often by a wide margin. The page shows both teams atop each biome column (A left, B right).
 
 ## Open questions
 

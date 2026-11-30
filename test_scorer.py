@@ -342,5 +342,19 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(list(value["e"][1]), [["heat", "H"]])
 
 
+class TeamRunTests(unittest.TestCase):
+    def test_depth(self):
+        from teams import depth
+        costs = [{0: [0.5, 2.0], 1: [0.5, 2.0], 2: [0.5, 0.25]}] * 9
+        floor = lambda camp=False: (0, camp, -1)  # Opponent 0, no guard.
+        # Each member takes two fights at half its HP: 6 floors, the 7th wipes the team.
+        self.assertEqual(depth((0, 1, 2), costs, [[floor()] * 20], n_wild=1), 6)
+        # A camp after floor 5 revives everyone: 5 + 6 floors.
+        self.assertEqual(depth((0, 1, 2), costs, [[floor()] * 4 + [floor(True)] + [floor()] * 15], n_wild=1), 11)
+        # The cheapest member fights: member 2 (0.25) beats opponent 1 four times before
+        # the others (2.0, half a KO each) finish the job: 4 + 0.5 + 0.5 floors -> 5.
+        self.assertEqual(depth((0, 1, 2), costs, [[(1, False, -1)] * 20], n_wild=2), 5)
+
+
 if __name__ == "__main__":
     unittest.main()
