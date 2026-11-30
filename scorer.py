@@ -460,6 +460,7 @@ def tower_scores(candidate: Pokemon, opponents: list[Pokemon],
 
 CARRY_RANK = RANK_MAX  # Chapter tab: a rank-5 carry, every stat x1.15^5 (game: UNDERGROUND.RANK_STAT).
 HIT_SAMPLES, HIT_MAX = 4000, 40
+GYM_HP_MULT = 1.3  # Game: GYM_HP_MULT x the gym's power (full 6-member team: no small-team bonus).
 
 
 @cache

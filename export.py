@@ -88,7 +88,9 @@ def main() -> None:
              for e in ch["extra"]}
     foe = lambda pid: roster[index[pid]] if pid in index else extra[pid]
     fights = [(foe(pid), n) for pid, n in ch["fights"]]
-    team = [replace(foe(pid), stats=foe(pid).stats.scaled(lv / 100)) for pid, lv in ch["team"]]
+    gym_hp = sc.GYM_HP_MULT * ch.get("power", 1)
+    team = [replace(o, stats=replace(s := o.stats.scaled(lv / 100), hp=s.hp * gym_hp))
+            for o, lv in ((foe(pid), lv) for pid, lv in ch["team"])]
     rows = []
     for c in roster:
         t = sc.chapter_time(c, [o for o, _ in fights] + team)

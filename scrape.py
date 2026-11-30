@@ -598,7 +598,7 @@ def build_chapter(src: str, pokemon: list[dict]) -> dict:
              for d in sorted(fights) if d not in by_dex]  # No damaging move (Ditto): not in the roster.
     for e in extra:
         by_dex[e["dex"]] = e["id"]
-    return {"name": gym["name"], "leader": gym["leader"], "first": routes[0]["name"],
+    return {"name": gym["name"], "leader": gym["leader"], "first": routes[0]["name"], "power": gym.get("power", 1),
             "fights": [[by_dex[d], round(n, 4)] for d, n in sorted(fights.items(), key=lambda kv: -kv[1])],
             "team": [[by_dex[d], lv] for d, lv in gym["team"]], "extra": extra}
 

@@ -289,8 +289,8 @@ const I18N = {
       bosses: () => `moyenne sur les ${D.bosses.length} boss élite 5`,
       biomes: () => `moyenne sur les ${D.biomes.length} biomes · notes individuelles, chaque Pokémon évalué seul`,
       tower: () => `${D.tower.opponents} adversaires possibles, pondérés par leur fréquence · un étage sur 10 est un étage de boss : l'un des 8 plus forts de ses types`,
-      chasm: () => `${C.first} → ${C.name} puis ${C.leader}, avec un seul Pokémon de rang ${C.rank} · ${nf(C.opponents, 1)} adversaires en moyenne + les ${C.team.length} de ${C.leader} · ` +
-        "tous considérés niveau 100, combats doubles et triples non comptés",
+      chasm: () => `un seul Pokémon de rang ${C.rank} · ${nf(C.opponents, 1)} adversaires en moyenne + les ${C.team.length} de ${C.leader} · ` +
+        "tous considérés niveau 100, combats doubles et triples non comptés · résistance du carry ignorée",
     },
     towerTip: "Le thème de chaque étage est une paire de types au hasard, et ses adversaires sont tirés parmi tous les Pokémon de l'un ou l'autre type. " +
       "Un Pokémon dont peu d'autres partagent le type apparaît donc plus souvent qu'un autre d'un type très fourni (une Fée plus qu'un Eau). " +
@@ -371,8 +371,8 @@ const I18N = {
       bosses: () => `mean over all ${D.bosses.length} elite 5 bosses`,
       biomes: () => `mean over all ${D.biomes.length} biomes · individual grades, each Pokémon rated on its own`,
       tower: () => `${D.tower.opponents} possible opponents, weighted by how often each shows up · every 10th floor is a boss floor: one of the 8 strongest of its types`,
-      chasm: () => `${C.first} → ${C.name}, then ${C.leader}, with a single rank ${C.rank} Pokémon · ${nf(C.opponents, 1)} opponents on average + ${C.leader}'s ${C.team.length} · ` +
-        "everything treated as level 100, double and triple battles not counted",
+      chasm: () => `single rank ${C.rank} Pokémon · ${nf(C.opponents, 1)} opponents on average + ${C.leader}'s ${C.team.length} · ` +
+        "everything treated as level 100, double and triple battles not counted · carry tankiness ignored",
     },
     towerTip: "Each floor's theme is a random pair of types, and its opponents are drawn from every Pokémon of either type. " +
       "So a Pokémon whose type few others share shows up more often than one in a crowded type (a Fairy more than a Water). " +
