@@ -521,7 +521,89 @@ def build(src: str):
     return out_pokemon, out_moves, out_biomes, out_bosses
 
 
-def english_names(pokemon: list[dict], moves: list[dict], biomes: list[dict]) -> dict[str, str]:
+def build_chapter(src: str, pokemon: list[dict]) -> dict:
+    """The last Unova chapter (Route 11 -> Giant Chasm, then its leader): expected opponents per
+    run, everyone level 100. Ports the game's route nodes (wild and trainer counts), wild pools
+    (a.HABITATS, base weights) and stage rolls (Te/Se: STAGE_ODDS; wild Pokémon favour the base
+    stage and only evolve by level, trainers favour the last stage and evolve any way)."""
+    dex_list = {p["id"]: p for p in literal_after(src, "a.POKEDEX=")}
+    evolutions = {int(k): v for k, v in literal_after(src, "a.EVOLUTIONS=").items()}
+    habitats = literal_after(src, "a.HABITATS=")
+    # CHAPTERS holds expressions the parser can't read: parse the last Unova chapter alone.
+    unova = [m.start() for m in re.finditer(r'\{name:"[^"]*",reg:"unova"', src)]
+    chapter = literal_after(src, "", unova[-1])
+    class_types = literal_after(src, "CLASS_TYPES:", src.index("a.STORY="))
+    cfg_at = src.index("a.CONFIG={")
+    odds = literal_after(src, ",STAGE_ODDS:", cfg_at)
+    assert literal_after(src, ",TRAINER_ITEM_EVO_LEVEL:", cfg_at) <= 100, "trainer evolution rule changed"
+    steps = chapter["steps"]
+    gym = next(s for s in steps if s["kind"] == "gym")
+
+    def stages(d: int, trainer: bool) -> dict[int, float]:  # Te() then Se(): 3 stages max.
+        chain = [d]
+        while len(chain) < 3:
+            e = next((e for e in evolutions.get(chain[-1], [])
+                      if e["to"] <= MAX_DEX and ("level" in e or trainer)), None)
+            if not e:
+                break
+            chain.append(e["to"])
+        w = odds[:len(chain)][::-1] if trainer else odds[:len(chain)]
+        return {x: p / sum(w) for x, p in zip(chain, w)}
+
+    def evolve(pool: dict[int, float], trainer: bool) -> dict[int, float]:  # Shares, summing to 1.
+        out, total = {}, sum(pool.values())
+        for d, w in pool.items():
+            for x, p in stages(d, trainer).items():
+                out[x] = out.get(x, 0) + w / total * p
+        return out
+
+    def pool_of(step) -> dict[int, float]:
+        if step.get("species"):
+            return {d: 1 for d in step["species"]}
+        if not step.get("areas"):
+            return {}
+        return {int(d): w for d, w in habitats[f"{step['name']}|{'+'.join(step['areas'])}"]["base"].items()}
+
+    routes = [s for s in steps if s["kind"] == "route"]
+    # ponytail: a route without areas draws from all the chapter's encounters (Ia()); approximated
+    # by the mean of its routes' habitat pools.
+    chapter_pool: dict[int, float] = {}
+    for s in routes:
+        pool = pool_of(s)
+        for d, w in pool.items():
+            chapter_pool[d] = chapter_pool.get(d, 0) + w / sum(pool.values())
+    # Trainer size: 1 + Q(0, min(2, floor(chapters into the region / 2) + 1)), or step tsize.
+    size = (1 + 1 + min(2, (len(unova) - 1) // 2 + 1)) / 2
+    fights: dict[int, float] = {}
+    for s in routes:
+        share = 0.5 if s.get("day") or s.get("night") else 1.0  # Day and night count half each.
+        pool = pool_of(s) or chapter_pool
+        add = lambda shares, n: [fights.__setitem__(d, fights.get(d, 0) + n * share * p) for d, p in shares.items()]
+        if s.get("wild"):
+            add(evolve(pool, False), s["wild"])
+        if s.get("trainers"):  # trainerFor(): a class with matching Pokémon, then its filtered pool.
+            picks = [sub for c in s["classes"] if (sub := {d: w for d, w in pool.items() if not class_types.get(c)
+                     or set(dex_list[d]["types"]) & set(class_types[c])})]
+            n = sum(s["tsize"]) / 2 if s.get("tsize") else size
+            for sub in picks:
+                add(evolve(sub, True), s["trainers"] * n / len(picks))
+    by_dex = {}
+    for p in pokemon:
+        by_dex.setdefault(p["dex"], p["id"])
+    extra = [{"id": dex_list[d]["key"], "name": dex_list[d]["name"], "dex": d,
+              "types": [t.capitalize() for t in dex_list[d]["types"]],
+              "base_stats": {"hp": dex_list[d]["stats"]["hp"], "attack": dex_list[d]["stats"]["atk"],
+                             "defense": dex_list[d]["stats"]["def"], "special_attack": dex_list[d]["stats"]["spa"],
+                             "special_defense": dex_list[d]["stats"]["spd"], "speed": dex_list[d]["stats"]["spe"]}}
+             for d in sorted(fights) if d not in by_dex]  # No damaging move (Ditto): not in the roster.
+    for e in extra:
+        by_dex[e["dex"]] = e["id"]
+    return {"name": gym["name"], "leader": gym["leader"], "first": routes[0]["name"],
+            "fights": [[by_dex[d], round(n, 4)] for d, n in sorted(fights.items(), key=lambda kv: -kv[1])],
+            "team": [[by_dex[d], lv] for d, lv in gym["team"]], "extra": extra}
+
+
+def english_names(pokemon: list[dict], moves: list[dict], biomes: list[dict], places: list[str]) -> dict[str, str]:
     """French -> English display names from the game's English pack (web page language toggle)."""
     src = fetch(re.search(r'en:\["(https://[^"]+/lang-en\.[0-9a-f]+\.js)"\]', fetch(BOOT_URL)).group(1))
     data = literal_after(src, "(window.I18N_DATA=window.I18N_DATA||{}).en=")
@@ -536,6 +618,8 @@ def english_names(pokemon: list[dict], moves: list[dict], biomes: list[dict]) ->
         names[m["name"]] = data["moves"].get(m["id"]) or data["moves"][m["id"].rsplit("-", 1)[0]]
     for b in biomes:
         names[b["name"]] = ui[b["name"]]
+    for name in places:  # Chapter tab: route, area and leader names.
+        names[name] = ui.get(name, name)
     return {fr: en for fr, en in names.items() if fr != en}
 
 
@@ -558,7 +642,9 @@ def main():
     OUT.mkdir(exist_ok=True)
     for name, rows in (("pokemon", pokemon), ("moves", moves), ("biomes", biomes), ("bosses", bosses)):
         write(name, rows)
-    write("names-en", english_names(pokemon, moves, biomes))
+    chasm = build_chapter(src, pokemon)
+    write("chasm", chasm)
+    write("names-en", english_names(pokemon, moves, biomes, [chasm["name"], chasm["leader"], chasm["first"]]))
     counts = {r: sum(p["rarity"] == r for p in pokemon) for r in ("common", "uncommon", "rare", "legendary")}
     print(f"{len(pokemon)} pokemon {counts}, {len(moves)} moves, {len(biomes)} biomes, {len(bosses)} bosses -> {OUT}")
 

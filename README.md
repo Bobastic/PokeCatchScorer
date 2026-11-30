@@ -20,7 +20,7 @@ uv run python -m unittest -v test_scorer
 
 ## Data (`scrape.py`)
 
-`scrape.py` downloads the game's public bundle from its CDN (no account, no game API) and **parses** its data literals without executing any game code. It then writes `data/pokemon.json`, `moves.json`, `biomes.json` and `bosses.json`; `data/` is gitignored, so regenerate it after game updates. The game's rarity and learnset rules are ported from the bundle, and `scrape.py` asserts a few constants (type chart, shiny bonus, guard and boss rules) so a game change fails loudly instead of silently.
+`scrape.py` downloads the game's public bundle from its CDN (no account, no game API) and **parses** its data literals without executing any game code. It then writes `data/pokemon.json`, `moves.json`, `biomes.json`, `bosses.json` and `chasm.json` (the Giant Chasm tab's opponents); `data/` is gitignored, so regenerate it after game updates. The game's rarity and learnset rules are ported from the bundle, and `scrape.py` asserts a few constants (type chart, shiny bonus, guard and boss rules) so a game change fails loudly instead of silently.
 
 - `pokemon.json`: `id`, French `name`, `dex` number, ordered `types`, six `base_stats`, `rarity`, `shiny_eligible`, `underground` (can be an underground/tower opponent) and the list of move ids available at level 100 (no four-move cap): damaging moves, then the status moves the AI can use, in the game's learn order (the AI uses the last one that works on the target). `sprite_bounds` is the sprite's content box, for the web page. Forms are independent records.
 - `moves.json`: `id`, French `name`, `type`, `category`, battle `power`, the game's `accuracy` (0–1), and `status`/`status_chance` for moves with an effect (capped like the game: 30% for damaging moves, 75% for status moves and signatures; a status move's chance is its accuracy).
@@ -94,6 +94,10 @@ Verified in the game code (build `355cbfe644`, 2026-11-30) unless marked *(playe
 ## Underground teams (`teams.py`)
 
 An underground fight is 1v1: against a single wild opponent the game sends the living member with the best matchup (auto-switch, on by default), so a team is worth more than its members' scores. `teams.py` simulates runs from floor 100: a member's cost against an opponent is the share of its HP the fight takes (hits taken, one fewer when it moves first, ×0.9 trainer damage), HP carries over, a member fainting mid-fight hands the rest of the fight to the next best, camps revive everyone, and the run ends when all three have fainted. A Pokémon goes once a day, so no Pokémon is in two teams: the six A teams together clear the most floors in total, then the six B teams do the same with the Pokémon left. Every form counts as its own Pokémon. Floors are at rank 0, so only the comparison between teams means something. The A team beats the top 3 by score in every biome, often by a wide margin. The page shows both teams atop each biome column (A left, B right).
+
+## Giant Chasm tab
+
+The last Unova chapter (Route 11 to the Giant Chasm, then Alder), cleared by one rank-5 Pokémon (every stat ×1.15⁵). The score is the mean number of actions per run: your attacks plus the opponents' (the opponent skips the last round when you're faster), with damage rolls, crits, accuracy and the 30% of turns spent on a status move. `scrape.py` ports the run: each route's wild and trainer count, its wild pool (`a.HABITATS`, base weights), trainer classes filtering their pool by type, 1–3 Pokémon per trainer (3–4 in Black City), and the stage roll (`STAGE_ODDS` 70/25/5: wild Pokémon favour the base stage and only evolve by level, trainers favour the last stage and evolve any way). Day-only and night-only routes count half each. Everything is treated as level 100, and double and triple wild battles are not counted. The tab is not part of Overall.
 
 ## Open questions
 

@@ -356,5 +356,14 @@ class TeamRunTests(unittest.TestCase):
         self.assertEqual(depth((0, 1, 2), costs, [[(1, False, -1)] * 20], n_wild=2), 5)
 
 
+class ChapterTests(unittest.TestCase):
+    def test_hits_to_ko(self):
+        from scorer import hits_to_ko
+        self.assertEqual(hits_to_ko(1 / 0.85), 1)  # The lowest roll still KOs.
+        self.assertTrue(2 < hits_to_ko(0.5) < 3)  # Two rolls rarely reach 100% (crits only).
+        self.assertEqual(hits_to_ko(0), inf)
+        self.assertAlmostEqual(hits_to_ko(0.01), 100 / MEAN_ROLL + 0.5)  # Long fights: the mean.
+
+
 if __name__ == "__main__":
     unittest.main()

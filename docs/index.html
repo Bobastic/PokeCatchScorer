@@ -134,6 +134,7 @@ section { margin-bottom: 10px; }
 .pc .sc { position: absolute; top: 6px; right: 8px; font-size: var(--fs-4); font-weight: 700; font-variant-numeric: tabular-nums; border-radius: var(--rad-2); padding: 1px 7px; }
 .pc .name { font-size: var(--fs-4); }
 .pc .gauges { margin-top: 4px; }
+.pc .per { font-size: var(--fs-3); font-variant-numeric: tabular-nums; }
 
 /* Per-boss / per-biome columns, side by side; rows line up by rank. */
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 4px; }
@@ -211,6 +212,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
       <button role="tab" data-tab="bosses" data-t="tabs.bosses"></button>
       <button role="tab" data-tab="biomes" data-t="tabs.biomes"></button>
       <button role="tab" data-tab="tower" data-t="tabs.tower"></button>
+      <button role="tab" data-tab="chasm" data-t="tabs.chasm"></button>
     </nav>
     <span class="muted" id="built"></span>
     <span class="muted info help" data-tip="ui.help">?</span>
@@ -236,7 +238,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
 <dialog id="dlg"></dialog>
 <script src="scores.js"></script>
 <script>
-const D = window.SCORES, K = D.k;  // K: game constants shown in the formulas.
+const D = window.SCORES, K = D.k, C = D.chasm;  // K: game constants shown in the formulas; C: the chapter tab.
 const mons = D.pokemon, byId = Object.fromEntries(mons.map((p, i) => [p.id, i]));
 // Game colors (bundle: a.TYPES and status tags), keyed by the data's English ids.
 const TYPE_COLORS = {
@@ -256,8 +258,8 @@ const TOP = 20, STEP = 10, LONG = 50, PAGE = 6;
 const I18N = {
   fr: {
     locale: "fr-FR", pct: " %",
-    tabs: { overall: "Général", bosses: "Boss", biomes: "Souterrain", tower: "Tour" },
-    short: { o: "OFF", d: "DÉF", s: "VIT", bosses: "BOSS", biomes: "SOUT", tower: "TOUR" },
+    tabs: { overall: "Général", bosses: "Boss", biomes: "Souterrain", tower: "Tour", chasm: "Carry Grotte Cyclopéenne" },
+    short: { o: "OFF", d: "DÉF", s: "VIT", ko: "K.O.", bosses: "BOSS", biomes: "SOUT", tower: "TOUR" },
     grade: { o: "Puissance offensive", d: "Puissance défensive", s: "Vitesse" },
     types: { Normal: "Normal", Fire: "Feu", Water: "Eau", Grass: "Plante", Electric: "Électrik", Ice: "Glace", Fighting: "Combat",
       Poison: "Poison", Ground: "Sol", Flying: "Vol", Psychic: "Psy", Bug: "Insecte", Rock: "Roche", Ghost: "Spectre",
@@ -269,7 +271,7 @@ const I18N = {
     categories: { physical: "physique", special: "spéciale", status: "statut" },
     stats: ["PV", "ATQ", "DÉF", "A.SP", "D.SP", "VIT"],
     tok: { hp: "PV", hit: "coup", use: "statut", dot: "dot", counter: "riposte", burst: "rafale", lock: "blocage", para: "para", conf: "conf",
-      rounds: "tours", damage: "dégâts", faster: "devancés" },
+      rounds: "tours", damage: "dégâts", faster: "devancés", actions: "actions" },
     ui: {
       built: d => `Données du ${d}`, type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
       prev: "Précédent", next: "Suivant", close: "Fermer",
@@ -287,10 +289,21 @@ const I18N = {
       bosses: () => `moyenne sur les ${D.bosses.length} boss élite 5`,
       biomes: () => `moyenne sur les ${D.biomes.length} biomes · notes individuelles, chaque Pokémon évalué seul`,
       tower: () => `${D.tower.opponents} adversaires possibles, pondérés par leur fréquence · un étage sur 10 est un étage de boss : l'un des 8 plus forts de ses types`,
+      chasm: () => `${C.first} → ${C.name} puis ${C.leader}, avec un seul Pokémon de rang ${C.rank} · ${nf(C.opponents, 1)} adversaires en moyenne + les ${C.team.length} de ${C.leader} · ` +
+        "tous considérés niveau 100, combats doubles et triples non comptés",
     },
     towerTip: "Le thème de chaque étage est une paire de types au hasard, et ses adversaires sont tirés parmi tous les Pokémon de l'un ou l'autre type. " +
       "Un Pokémon dont peu d'autres partagent le type apparaît donc plus souvent qu'un autre d'un type très fourni (une Fée plus qu'un Eau). " +
       "Un étage sur 10 est un étage de boss : l'un des 8 Pokémon au plus haut total de stats de base parmi les types du thème, donc les Pokémon forts apparaissent aussi plus souvent.",
+    chasmTip: "Temps = nombre moyen d'actions pour finir un passage : vos attaques plus celles des adversaires (si vous êtes plus rapide, l'adversaire n'agit pas au dernier tour). " +
+      "Jets de dégâts, coups critiques, précision et tours perdus sur un statut compris. Sauvages : forme de base 70 %, 1re évolution 25 %, 2e 5 %, par niveau seulement ; " +
+      "dresseurs : l'inverse, toutes évolutions. Jour et nuit comptent pour moitié chacun.",
+    chasm: {
+      per: n => `≈ ${n} actions`, ctx: (z, r) => `${z} · rang ${r}, seul`, label: "Temps de passage",
+      desc: "Nombre moyen d'actions pour finir un passage : vos attaques plus celles des adversaires. Plus c'est bas, mieux c'est.",
+      run: "par passage, tout compris", boss: l => `contre l'équipe de ${l}`, slow: "Où il perd le plus de temps",
+      each: (t, n) => `${t} actions × ${n}/passage`,
+    },
     wild: n => `${n} adversaires sauvages`, guards: n => `${n} gardiens`, guard: "GARDIEN",
     boss: {
       ctx: b => `contre ${b} · élite 5`,
@@ -329,8 +342,8 @@ const I18N = {
   },
   en: {
     locale: "en-GB", pct: "%",
-    tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", tower: "Tower" },
-    short: { o: "OFF", d: "DEF", s: "SPD", bosses: "BOSS", biomes: "UNDER", tower: "TOWER" },
+    tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", tower: "Tower", chasm: "Giant Chasm Carry" },
+    short: { o: "OFF", d: "DEF", s: "SPD", ko: "KO", bosses: "BOSS", biomes: "UNDER", tower: "TOWER" },
     grade: { o: "Offensive score", d: "Defensive score", s: "Speed" },
     types: Object.fromEntries(Object.keys(TYPE_COLORS).map(t => [t, t])),
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary" },
@@ -340,7 +353,7 @@ const I18N = {
     categories: { physical: "physical", special: "special", status: "status" },
     stats: ["HP", "ATK", "DEF", "SPA", "SPD", "SPE"],
     tok: { hp: "HP", hit: "hit", use: "use", dot: "dot", counter: "counter", burst: "burst", lock: "lock", para: "para", conf: "conf",
-      rounds: "rounds", damage: "damage", faster: "faster" },
+      rounds: "rounds", damage: "damage", faster: "faster", actions: "actions" },
     ui: {
       built: d => `Data built ${d}`, type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters", theme: "Light / dark theme",
       prev: "Previous", next: "Next", close: "Close",
@@ -358,10 +371,21 @@ const I18N = {
       bosses: () => `mean over all ${D.bosses.length} elite 5 bosses`,
       biomes: () => `mean over all ${D.biomes.length} biomes · individual grades, each Pokémon rated on its own`,
       tower: () => `${D.tower.opponents} possible opponents, weighted by how often each shows up · every 10th floor is a boss floor: one of the 8 strongest of its types`,
+      chasm: () => `${C.first} → ${C.name}, then ${C.leader}, with a single rank ${C.rank} Pokémon · ${nf(C.opponents, 1)} opponents on average + ${C.leader}'s ${C.team.length} · ` +
+        "everything treated as level 100, double and triple battles not counted",
     },
     towerTip: "Each floor's theme is a random pair of types, and its opponents are drawn from every Pokémon of either type. " +
       "So a Pokémon whose type few others share shows up more often than one in a crowded type (a Fairy more than a Water). " +
       "Every 10th floor is a boss floor: one of the 8 Pokémon with the highest base-stat total among the theme's types, so strong Pokémon show up more too.",
+    chasmTip: "Time = mean actions to clear one run: your attacks plus the opponents' (if you're faster, they don't act in the last round). " +
+      "Damage rolls, crits, accuracy and turns lost to status moves included. Wild: base form 70%, first evolution 25%, second 5%, level evolutions only; " +
+      "trainers: the reverse, any evolution. Day and night count half each.",
+    chasm: {
+      per: n => `≈ ${n} actions`, ctx: (z, r) => `${z} · rank ${r}, solo`, label: "Time per run",
+      desc: "Mean actions to clear one run: your attacks plus the opponents'. Lower is better.",
+      run: "per run, everything included", boss: l => `against ${l}'s team`, slow: "Where it loses the most time",
+      each: (t, n) => `${t} actions × ${n}/run`,
+    },
     wild: n => `${n} wild opponents`, guards: n => `${n} guards`, guard: "GUARD",
     boss: {
       ctx: b => `vs ${b} · elite 5`,
@@ -427,7 +451,7 @@ function mean(list) {
   for (const k of ["o", "d", "s"]) if (list[0][k]) out[k] = mons.map((_, i) => list.reduce((a, m) => a + m[k][i], 0) / list.length);
   return out;
 }
-const value = (m, i) => m.s ? (m.o[i] + m.d[i] + m.s[i]) / 3 : (m.o[i] + m.d[i]) / 2;  // Score (tower: speed too).
+const value = (m, i) => { const ks = ["o", "d", "s"].filter(k => m[k]); return ks.reduce((a, k) => a + m[k][i], 0) / ks.length; };  // Mean of its grades.
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const bossMon = b => mons[byId[b.id]];
 const region = b => { const d = bossMon(b).dex, s = d > 1000 ? Math.floor(d / 100) : d; return REGIONS.find(([, max]) => s <= max)[0]; };
@@ -438,8 +462,9 @@ const TABS = {
   bosses: { list: D.bosses, grades: mean(D.bosses), top: TOP },
   biomes: { list: D.biomes, grades: mean(D.biomes), top: TOP },
   tower: { list: [], grades: D.tower, top: LONG },
+  chasm: { list: [], grades: C, top: LONG },  // Not in Overall: one niche run.
 };
-for (const f of FIELDS) TABS[f].score = mons.map((_, i) => value(TABS[f].grades, i));
+for (const f of [...FIELDS, "chasm"]) TABS[f].score = mons.map((_, i) => value(TABS[f].grades, i));
 TABS.overall.score = mons.map((_, i) => FIELDS.reduce((a, f) => a + TABS[f].score[i], 0) / FIELDS.length);
 // Column header and its tooltip, per boss or biome.
 const HEAD = {
@@ -485,7 +510,7 @@ const teams = m => m.teams?.length ? `<div class="teams"><b title="${esc(T.teamT
 function render() {
   const tab = TABS[state.tab], paged = tab.list.length > 0, n = state.n;
   // [label, bar class, values] per gauge.
-  const gauges = tab.grades ? ["o", "d", "s"].filter(k => tab.grades[k]).map(k => [T.short[k], k, tab.grades[k]])
+  const gauges = tab.grades ? ["o", "d", "s"].filter(k => tab.grades[k]).map(k => [T.short[state.tab === "chasm" ? "ko" : k], k, tab.grades[k]])
     : FIELDS.map(f => [T.short[f], "f-" + f, TABS[f].score]);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
   $("regions").hidden = state.tab !== "bosses";
@@ -503,13 +528,15 @@ function render() {
   const off = paged ? 0 : state.off = Math.max(0, Math.min(state.off, Math.floor((shown.length - 1) / n) * n));
   $("overall-title").textContent = off ? `${off + 1}–${Math.min(off + n, shown.length)}` : T.top(Math.min(n, shown.length));
   $("overall-sub").textContent = T.sub[state.tab]();
-  $("overall-sub").title = state.tab === "tower" ? T.towerTip : "";
-  $("overall-sub").classList.toggle("help", state.tab === "tower");
+  const tip = { tower: T.towerTip, chasm: T.chasmTip }[state.tab] || "";
+  $("overall-sub").title = tip;
+  $("overall-sub").classList.toggle("help", !!tip);
   $("rows").innerHTML = shown.slice(off, off + n).map((i, r) => {
     const p = mons[i];
     return `<div class="pc" data-i="${i}" data-r="${p.rarity}" title="${T.rarities[p.rarity]}"><span class="rk">${off + r + 1}</span>` +
       `<span class="sc on-c" title="${T.score}">${Math.round(tab.score[i])}</span>${sprite(p, 48)}` +
-      `<span class="name">${esc(p.name)}</span>${chips(p.types, "sm")}<div class="gauges">` +
+      `<span class="name">${esc(p.name)}</span>${chips(p.types, "sm")}` +
+      (state.tab === "chasm" ? `<span class="per muted">${T.chasm.per(nf(C.x[i][0]))}</span>` : "") + `<div class="gauges">` +
       gauges.map(([l, k, vs]) => `<span class="l">${l}</span><div class="g ${k}"><i style="width:${vs[i] / 2}%"></i></div><b>${Math.round(vs[i])}</b>`).join("") +
       `</div></div>`;
   }).join("") || `<div class="empty">${T.empty}</div>`;
@@ -617,6 +644,19 @@ function poolBody(m, i, ctx, where) {
   return { ctx, body: offense + defense + speed };
 }
 
+// Chapter tab: actions per run, the leader's share, and where the time goes.
+function chasmBody(i) {
+  const [total, boss, slow] = C.x[i], t = T.chasm, k = T.tok;
+  const where = `<div class="mini"><span class="lbl">${t.slow}</span>` + slow.map(([j, a, n]) =>
+    `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}</span><b>${t.each(nf(a, 1), nf(n, 1))}</b>`).join("") + `</div>`;
+  return {
+    ctx: t.ctx(esc(C.name), C.rank),
+    body: block(t.label, t.desc, "o", C.o[i], "",
+      [[0, k.actions, nf(total, 1), t.run], [1, esc(C.leader), nf(boss, 1), t.boss(esc(C.leader))]],
+      `${nf(total, 1)} ${k.actions}`, `${nf(1 / C.med[0])} ${k.actions}`, where),
+  };
+}
+
 // Overall tab: the three field scores; each opens that tab's breakdown.
 function fieldsBody(i) {
   return {
@@ -661,6 +701,7 @@ function profile(p) {
 function openDetail(i, mi) {
   const tab = TABS[state.tab], p = mons[i];
   const d = state.tab === "tower" ? poolBody(D.tower, i, T.pool.towerCtx(D.tower.opponents), T.pool.inTower)
+    : state.tab === "chasm" ? chasmBody(i)
     : state.tab === "overall" ? fieldsBody(i)
     : mi == null ? meanBody(tab, i)
     : state.tab === "bosses" ? bossBody(tab.list[mi], i)
@@ -689,7 +730,7 @@ $("dlg").onclick = e => {
 };
 
 // Language: UI strings come from T; data names are swapped in place, so every view follows.
-const FR = { mons: mons.map(p => p.name), moves: [...D.moves], biomes: D.biomes.map(b => b.name) };
+const FR = { mons: mons.map(p => p.name), moves: [...D.moves], biomes: D.biomes.map(b => b.name), chasm: [C.name, C.leader, C.first] };
 function applyLang() {
   T = I18N[state.lang];
   document.documentElement.lang = state.lang;
@@ -697,6 +738,7 @@ function applyLang() {
   mons.forEach((p, i) => p.name = name(FR.mons[i]));
   D.moves = FR.moves.map(name);
   D.biomes.forEach((b, i) => b.name = name(FR.biomes[i]));
+  [C.name, C.leader, C.first] = FR.chasm.map(name);
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = lookup(el.dataset.t);
   for (const el of document.querySelectorAll("[data-tip]")) el.title = el.ariaLabel = lookup(el.dataset.tip);
   for (const el of document.querySelectorAll("[data-aria]")) el.ariaLabel = lookup(el.dataset.aria);

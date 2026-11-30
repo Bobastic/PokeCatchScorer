@@ -1,5 +1,7 @@
 """Level-100 matchup scores from the game's rules; expected values, not a battle simulator."""
 
+import random
+from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cache
@@ -454,6 +456,51 @@ def tower_scores(candidate: Pokemon, opponents: list[Pokemon],
         mult = tower_stat_mult(floor)
         opponents = [replace(o, stats=o.stats.scaled(mult)) for o in opponents]
     return _pool_scores(candidate, opponents, with_speed=True, weights=weights)
+
+
+CARRY_RANK = RANK_MAX  # Chapter tab: a rank-5 carry, every stat x1.15^5 (game: UNDERGROUND.RANK_STAT).
+HIT_SAMPLES, HIT_MAX = 4000, 40
+
+
+@cache
+def _hit_sums() -> list[list[float]]:
+    """Sorted samples of the sum of j landed hits' multipliers (0.85-1 roll, 1/24 crits x1.5), j = 0..HIT_MAX.
+    Shared by every matchup, so rankings don't jitter."""
+    rng = random.Random(0)
+    sums, out = [0.0] * HIT_SAMPLES, [[0.0] * HIT_SAMPLES]
+    for _ in range(HIT_MAX):
+        sums = [s + rng.uniform(0.85, 1) * (1.5 if rng.random() < 1 / 24 else 1) for s in sums]
+        out.append(sorted(sums))
+    return out
+
+
+def hits_to_ko(share: float) -> float:
+    """Expected landed hits to KO when one unrolled hit takes `share` of the target's HP."""
+    if not share:
+        return inf
+    need, sums = 1 / share, _hit_sums()
+    if sums[-1][0] < need:  # Long fights: rolls average out.
+        return need / MEAN_ROLL + 0.5
+    return sum(bisect_left(s, need) / HIT_SAMPLES for s in sums)  # Sum of P(not KO after j hits).
+
+
+def chapter_time(candidate: Pokemon, opponents: list[Pokemon]) -> list[float]:
+    """Mean actions to beat each opponent solo (the carry's turns plus the opponent's), for a
+    rank-5 carry: hits to KO over accuracy, turns lost to status moves, and the opponent skips
+    the last round when the carry is faster."""
+    carry = replace(candidate, stats=candidate.stats.scaled(RANK_STAT ** CARRY_RANK))
+    own = carry.combat_stats().speed
+    out = []
+    for o in opponents:
+        best, dealt = best_attack(carry, o, defender_candidate=False)
+        if best:
+            _, rates = status_rates(carry, o, best)
+            turns = hits_to_ko(dealt / best.accuracy / battle_hp(o)) / best.accuracy / (1 - rates(0, 0)[0])
+        else:
+            turns = inf
+        theirs = o.combat_stats(candidate=False).speed
+        out.append(2 * min(turns, MAX_ROUNDS) - (1 if own > theirs else 0.5 if own == theirs else 0))
+    return out
 
 
 def roster_median(values: list[float]) -> float | None:

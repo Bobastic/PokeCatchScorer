@@ -9,10 +9,11 @@ import json
 import time
 import tomllib
 from datetime import date
+from dataclasses import replace
 from pathlib import Path
 
 import scorer as sc
-from data_loader import load_data
+from data_loader import level_100_stats, load_data
 
 ROOT = Path(__file__).parent
 
@@ -81,6 +82,26 @@ def main() -> None:
     scores = [sc.tower_scores(c, opponents, weights) for c in roster]
     tower = {"opponents": len(opponents), **grades(scores), "x": [pool(s) for s in scores]}
 
+    # Chapter tab (scrape.py: data/chasm.json): actions to clear one run, rank-5 solo carry.
+    ch = json.loads((ROOT / "data" / "chasm.json").read_text(encoding="utf-8"))
+    extra = {e["id"]: sc.Pokemon(e["id"], e["name"], tuple(e["types"]), level_100_stats(e["base_stats"]), (), "common", False)
+             for e in ch["extra"]}
+    foe = lambda pid: roster[index[pid]] if pid in index else extra[pid]
+    fights = [(foe(pid), n) for pid, n in ch["fights"]]
+    team = [replace(foe(pid), stats=foe(pid).stats.scaled(lv / 100)) for pid, lv in ch["team"]]
+    rows = []
+    for c in roster:
+        t = sc.chapter_time(c, [o for o, _ in fights] + team)
+        wild, boss = t[:len(fights)], t[len(fights):]
+        # Where it loses the most time: count x actions beyond the 1-action best case.
+        slow = sorted((k for k, (o, _) in enumerate(fights) if o.id in index), key=lambda k: -fights[k][1] * (wild[k] - 1))[:3]
+        rows.append([sig(sum(n * x for (_, n), x in zip(fights, wild)) + sum(boss)), sig(sum(boss)),
+                     [[index[fights[k][0].id], sig(wild[k]), sig(fights[k][1])] for k in slow]])
+    speeds = [1 / r[0] for r in rows]
+    chasm = {"name": ch["name"], "leader": ch["leader"], "first": ch["first"], "rank": sc.CARRY_RANK,
+             "opponents": round(sum(n for _, n in fights), 1), "team": [index[pid] for pid, _ in ch["team"]],
+             "o": [round(g, 1) for g in sc._normalize(speeds)], "med": [sig(sc.roster_median(speeds))], "x": rows}
+
     payload = {
         "built": date.today().isoformat(),
         "version": tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"],
@@ -99,7 +120,7 @@ def main() -> None:
         "mdata": [[m.type, round(m.power), m.category, m.status, sig(m.status_chance), sig(m.accuracy)]
                   for m in map(known.get, moves)],
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
-        "bosses": bosses, "biomes": biomes, "tower": tower,
+        "bosses": bosses, "biomes": biomes, "tower": tower, "chasm": chasm,
     }
     out = ROOT / "docs" / "scores.js"
     out.write_text("window.SCORES = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",
