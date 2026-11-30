@@ -38,6 +38,12 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: var(--fs-5)/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+/* Page backdrop: pokéballs tilted 45° on a diagonal grid (a second layer offset by half a tile), as a mask so it takes a theme color.
+   Centered on 0,0: a filled half (notched around the button) turned 225°, the outline, the button disc.
+   The ball is 94 units across in a 225-unit tile, so 75px in a 180px tile. */
+body::before { content: ""; position: fixed; inset: 0; z-index: -1; background: color-mix(in srgb, var(--line) 35%, var(--bg));
+  --ball: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='-112.5 -112.5 225 225'><path transform='rotate(225)' d='M-47 0a47 47 0 0 1 94 0H19a19 19 0 0 0-38 0z'/><circle r='44' fill='none' stroke='black' stroke-width='6'/><circle r='12'/></svg>");
+  mask: var(--ball) 0 0 / 180px, var(--ball) 90px 90px / 180px; }
 button { font: inherit; color: inherit; background: none; cursor: pointer; }
 button:disabled { cursor: default; }
 h1 { font-size: var(--fs-6); margin: 0; letter-spacing: -.01em; display: flex; align-items: center; gap: 6px; }
@@ -161,6 +167,11 @@ section { margin-bottom: 10px; }
 /* Boss or biome header: a wash of its types' colors (--t1..3). */
 .box > header.typed { padding: 5px 4px; background: linear-gradient(100deg, color-mix(in srgb, var(--t1) 24%, transparent),
   color-mix(in srgb, var(--t2, var(--t1)) 16%, transparent), color-mix(in srgb, var(--t3, var(--t2, var(--t1))) 24%, transparent)); }
+/* Skeleton column filling a short page: a sprite disc, then placeholder rows. */
+.ghost { opacity: .75; }
+.ghost > header { padding: 5px 4px; }
+.ghost .spr { width: 40px; height: 40px; border-radius: 50%; background: var(--track); }
+.ghost ol { flex: 1; background: linear-gradient(transparent 10px, var(--track) 10px 22px, transparent 22px) 12px 2px / 70% 32px repeat-y; }
 .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 8px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
 .teams.solo { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
 .teams.solo .team { width: calc(50% - 4px); justify-self: center; }
@@ -204,13 +215,34 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
 .dlg-foot { padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
 
 @media (max-width: 1100px) { .portraits { grid-template-columns: repeat(5, 1fr); } }
-@media (max-width: 640px) { .portraits { grid-template-columns: repeat(2, 1fr); } }
+/* Phone (same breakpoint as PHONE): the page scrolls; tag rows and the top strip scroll sideways, edge to edge. */
+@media (max-width: 640px) {
+  nav { order: 1; width: 100%; overflow-x: auto; scrollbar-width: none; }  /* Own row, under the title and toggles. */
+  nav button { flex: none; white-space: nowrap; }
+  h1 { margin-right: auto; }
+  #built { display: none; }
+  .search { flex: 1; }
+  #types, #rarity, #regions, .portraits.strip { flex: 0 0 calc(100% + 32px); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
+    margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; }
+  #regions { order: 1; }  /* Under the title and pager. */
+  .tags > * { flex: none; white-space: nowrap; }
+  .portraits { grid-template-columns: repeat(2, 1fr); }
+  .portraits.strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%; scroll-snap-type: x mandatory; }
+  .strip > .pc { scroll-snap-align: start; }
+  #detail { grid-template-columns: repeat(2, minmax(0, 1fr)); }  /* 2 = page(). */
+  .box ol { max-height: 70svh; overflow-y: auto; }
+  .teams { grid-template-columns: minmax(0, 1fr); }
+  .teams.solo .team { width: 100%; }
+  .profile { grid-template-columns: 1fr; }
+  .blk-head { grid-template-columns: 110px 1fr auto; }
+  .card .blk-head { grid-template-columns: 110px 1fr auto auto; }
+}
 /* Desktop: the page never scrolls; each boss list fills the rest of the window and scrolls inside. */
 @media (min-width: 641px) {
   html, body, .wrap { height: 100%; }
   .wrap { display: flex; flex-direction: column; }
   #detail-sec { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-bottom: 0; }
-  #detail { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: repeat(6, minmax(0, 1fr)); }  /* 6 = PAGE. */
+  #detail { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); grid-template-columns: repeat(6, minmax(0, 1fr)); }  /* 6 = page(). */
   .box ol { flex: 1; min-height: 0; overflow-y: auto; }
 }
 </style>
@@ -239,8 +271,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
   </div>
   <section>
     <div class="sec-head"><h2 id="overall-title"></h2><span class="muted" id="overall-sub"></span>
-      <span class="group" id="top-pager"><button class="btn" id="less"></button><button class="btn" id="more"></button><button class="btn ico" id="prev" data-d="-1" data-tip="ui.prev">‹</button><button class="btn ico" id="next" data-d="1" data-tip="ui.next">›</button></span></div>
+      <span class="group" id="top-pager"><button class="btn" id="less"></button><button class="btn" id="more"></button></span></div>
     <div class="portraits" id="rows"></div>
+    <div id="end"></div>
   </section>
   <section id="detail-sec">
     <div class="sec-head"><h2 id="detail-title"></h2><div class="tags" id="regions" role="group" data-aria="ui.region"></div>
@@ -265,8 +298,10 @@ const RARITIES = ["common", "uncommon", "rare", "legendary"];
 // A boss's region is its species' home region (forms: dex = species × 100 + n).
 const REGIONS = [["Kanto", 151], ["Johto", 251], ["Hoenn", 386], ["Sinnoh", 493], ["Unys", 649]];
 const FIELDS = ["bosses", "biomes", "tower"];
-// Bosses and Underground tabs' first cards; cards per +/−; Tower and Overall cards; bosses or biomes per page.
-const TOP = 20, STEP = 10, LONG = 50, PAGE = 6;
+// Bosses and Underground tabs' first cards; cards per +/−; Tower and Overall cards.
+const TOP = 20, STEP = 10, LONG = 50;
+// Bosses or biomes per page: 2 on a phone (same breakpoint as the CSS).
+const PHONE = matchMedia("(max-width: 640px)"), page = () => PHONE.matches ? 2 : 6;
 
 // Every UI string, per language. Data names (Pokémon, moves, biomes) are French; D.en maps them to English.
 const I18N = {
@@ -493,7 +528,7 @@ const HEAD = {
 };
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
-const state = { tab: "overall", region: REGIONS[0][0], page: 0, off: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr" };
+const state = { tab: "overall", region: REGIONS[0][0], page: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr" };
 try { if (localStorage.getItem("lang") === "en") state.lang = "en"; } catch {}
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -546,22 +581,21 @@ function render() {
 
   // Top ranking: portrait cards with a gauge per grade.
   const shown = ids.slice().sort((a, b) => tab.score[b] - tab.score[a]);
-  // Overall and Tower page through the whole roster, n cards at a time.
-  const off = paged ? 0 : state.off = Math.max(0, Math.min(state.off, Math.floor((shown.length - 1) / n) * n));
-  $("overall-title").textContent = off ? `${off + 1}–${Math.min(off + n, shown.length)}` : T.top(Math.min(n, shown.length));
+  $("overall-title").textContent = T.top(Math.min(n, shown.length));
   $("overall-sub").textContent = T.sub[state.tab]();
   const tip = { tower: T.towerTip, chasm: T.chasmTip }[state.tab] || "";
   $("overall-sub").title = tip;
   $("overall-sub").classList.toggle("help", !!tip);
-  $("rows").innerHTML = shown.slice(off, off + n).map((i, r) => {
+  $("rows").innerHTML = shown.slice(0, n).map((i, r) => {
     const p = mons[i];
-    return `<div class="pc" data-i="${i}" data-r="${p.rarity}"><span class="rk">${off + r + 1}</span>` +
+    return `<div class="pc" data-i="${i}" data-r="${p.rarity}"><span class="rk">${r + 1}</span>` +
       `<span class="sc on-c" title="${T.score}">${Math.round(tab.score[i])}</span>${sprite(p, 48)}` +
       `<span class="name">${esc(p.name)}</span>${chips(p.types, "sm")}` +
       (state.tab === "chasm" ? `<span class="per muted">${T.chasm.per(nf(C.x[i][0]))}</span>` : "") + `<div class="gauges">` +
       gauges.map(([l, k, vs]) => `<span class="l">${l}</span><div class="g ${k}"><i style="width:${vs[i] / 2}%"></i></div><b>${Math.round(vs[i])}</b>`).join("") +
       `</div></div>`;
   }).join("") || `<div class="empty">${T.empty}</div>`;
+  $("rows").classList.toggle("strip", paged);  // Phone: one sideways row, so the per-boss lists stay close.
   const add = Math.min(STEP, shown.length - n);
   $("more").hidden = !paged || add <= 0;
   $("more").textContent = `+${add}`;
@@ -569,25 +603,42 @@ function render() {
   $("less").hidden = !paged || n <= STEP;
   $("less").textContent = `−${STEP}`;
   $("less").title = T.less(STEP);
-  $("prev").hidden = $("next").hidden = paged || shown.length <= n;
-  $("prev").disabled = !off;
-  $("next").disabled = off + n >= shown.length;
+  // Card-only tabs load more as their end scrolls into view. Re-observing fires again at once,
+  // so a screen the new cards don't fill keeps loading; a hidden end never intersects.
+  $("end").hidden = paged || n >= shown.length;
+  lazy.unobserve($("end"));
+  lazy.observe($("end"));
 
   // Per-boss / per-biome rankings, a page at a time.
   $("detail-sec").hidden = !paged;
   if (!paged) return writeHash();
   $("detail-title").textContent = T.detail[state.tab];
   const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => state.tab !== "bosses" || region(m) === state.region);
-  const pages = Math.ceil(fights.length / PAGE);
+  const per = page(), pages = Math.ceil(fights.length / per);
   state.page = Math.max(0, Math.min(state.page, pages - 1));
   $("pager").hidden = pages < 2;
   $("pager").firstElementChild.disabled = state.page === 0;
   $("pager").lastElementChild.disabled = state.page === pages - 1;
-  $("detail").innerHTML = ids.length ? fights.slice(state.page * PAGE, (state.page + 1) * PAGE).map(([m, mi]) =>
+  const cols = ids.length ? fights.slice(state.page * per, (state.page + 1) * per) : [];
+  ranked = Object.fromEntries(cols.map(([m, mi]) => [mi, rank(m, ids)]));
+  $("detail").innerHTML = cols.map(([m, mi]) =>
     `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${teams(m)}<ol>` +
-    rank(m, ids).map((i, r) => row(m, i, r)).join("") + `</ol></article>`).join("") : "";
+    rows(m, mi, 0) + `</ol></article>`).join("") +
+    // A short last page (Kanto has 5 bosses) ends with skeleton columns, not a gap.
+    `<article class="box ghost" aria-hidden="true"><header><span class="spr"></span></header><ol></ol></article>`.repeat(cols.length && per - cols.length);
   writeHash();
 }
+
+// Boss and biome lists render ROWS rows, then ROWS more each time one scrolls near its end.
+const ROWS = 50;
+let ranked = {};  // Shown lists' full rankings, by index in the tab's list.
+const rows = (m, mi, from) => ranked[mi].slice(from, from + ROWS).map((i, r) => row(m, i, from + r)).join("");
+$("detail").addEventListener("scroll", e => {  // Capture: scroll doesn't bubble up from each list.
+  const ol = e.target;
+  if (ol.tagName !== "OL" || ol.scrollTop + ol.clientHeight < ol.scrollHeight - 600) return;
+  const mi = +ol.parentElement.dataset.m, from = ol.children.length;
+  if (from < ranked[mi].length) ol.insertAdjacentHTML("beforeend", rows(TABS[state.tab].list[mi], mi, from));
+}, true);
 
 // Controls. Labels are filled in by applyLang.
 $("regions").innerHTML = REGIONS.map(([k]) => `<button class="tag" data-v="${k}" data-t="regions.${k}"></button>`).join("");
@@ -596,7 +647,8 @@ $("types").innerHTML = Object.entries(TYPE_COLORS).map(([k, c]) => `<button clas
 // Case- and accent-insensitive: "lancar" finds Lançargot.
 const fold = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
-const set = patch => { Object.assign(state, patch); state.n = TABS[state.tab].top; state.off = 0; render(); };
+const set = patch => { Object.assign(state, patch); state.n = TABS[state.tab].top; render(); };
+const lazy = new IntersectionObserver(([e]) => { if (e.isIntersecting) { state.n += LONG; render(); } }, { rootMargin: "600px" });
 document.querySelector("nav").onclick = e => e.target.dataset.tab && set({ tab: e.target.dataset.tab, page: 0 });
 $("regions").onclick = e => e.target.dataset.v && set({ region: e.target.dataset.v, page: 0 });
 $("rarity").onclick = e => e.target.dataset.v && set({ rarity: toggle(state.rarity, e.target.dataset.v) });
@@ -605,8 +657,6 @@ $("clear").onclick = () => set({ rarity: [], types: [], q: "" });
 $("q").oninput = e => set({ q: e.target.value });
 $("more").onclick = () => { state.n += STEP; render(); };
 $("less").onclick = () => { state.n -= STEP; render(); };
-$("prev").onclick = () => { state.off -= state.n; render(); };
-$("next").onclick = () => { state.off += state.n; render(); };
 $("pager").onclick = e => { const d = e.target.closest("[data-d]"); if (d) { state.page += +d.dataset.d; render(); } };
 
 // Breakdown popup: each grade with its formula, colored parts and their values.
@@ -803,6 +853,7 @@ $("theme").onclick = () => {
   try { localStorage.setItem("theme", light ? "light" : "dark"); } catch {}
 };
 
+PHONE.onchange = render;
 readHash();
 state.n = TABS[state.tab].top;
 applyLang();
