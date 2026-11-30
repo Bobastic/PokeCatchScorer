@@ -6,6 +6,7 @@ Besides grades, it exports each score's formula parts for the page's breakdown p
 """
 
 import json
+import random
 import time
 import tomllib
 from datetime import date
@@ -16,6 +17,7 @@ import scorer as sc
 from data_loader import level_100_stats, load_data
 
 ROOT = Path(__file__).parent
+CHAPTER_RUNS = 200  # Giant Chasm tab: random runs for the carry's deaths.
 
 
 def sig(x: float) -> float:
@@ -87,20 +89,31 @@ def main() -> None:
     extra = {e["id"]: sc.Pokemon(e["id"], e["name"], tuple(e["types"]), level_100_stats(e["base_stats"]), (), "common", False)
              for e in ch["extra"]}
     foe = lambda pid: roster[index[pid]] if pid in index else extra[pid]
-    fights = [(foe(pid), n) for pid, n in ch["fights"]]
+    flat: dict[str, float] = {}
+    for stretch in ch["fights"]:
+        for pid, n in stretch:
+            flat[pid] = flat.get(pid, 0) + n
+    fights = [(foe(pid), n) for pid, n in sorted(flat.items(), key=lambda kv: -kv[1])]
+    at = {o.id: k for k, (o, _) in enumerate(fights)}
+    rng = random.Random(0)  # Fixed runs (opponent indexes per stretch between heals), shared by everyone.
+    draw = lambda st: rng.choices([at[pid] for pid, _ in st], [n for _, n in st],
+                                  k=int(t := sum(n for _, n in st)) + (rng.random() < t % 1)) if st else []
+    plan = [[draw(st) for st in ch["fights"]] for _ in range(CHAPTER_RUNS)]
     gym_hp = sc.GYM_HP_MULT * ch.get("power", 1)
     team = [replace(o, stats=replace(s := o.stats.scaled(lv / 100), hp=s.hp * gym_hp))
             for o, lv in ((foe(pid), lv) for pid, lv in ch["team"])]
+    gym = list(range(len(fights), len(fights) + len(team)))  # After the last heal's opponents.
     rows = []
     for c in roster:
-        t = sc.chapter_time(c, [o for o, _ in fights] + team)
+        t, cost = zip(*sc.chapter_time(c, [o for o, _ in fights] + team))
         wild, boss = t[:len(fights)], t[len(fights):]
+        deaths = sc.chapter_deaths(cost, [run[:-1] + [run[-1] + gym] for run in plan])
         # Where it loses the most time: count x actions beyond the 1-action best case.
         slow = sorted((k for k, (o, _) in enumerate(fights) if o.id in index), key=lambda k: -fights[k][1] * (wild[k] - 1))[:3]
-        rows.append([sig(sum(n * x for (_, n), x in zip(fights, wild)) + sum(boss)), sig(sum(boss)),
-                     [[index[fights[k][0].id], sig(wild[k]), sig(fights[k][1])] for k in slow]])
+        rows.append([sig(sum(n * x for (_, n), x in zip(fights, wild)) + sum(boss) + sc.WIPE_ACTIONS * deaths), sig(sum(boss)),
+                     [[index[fights[k][0].id], sig(wild[k]), sig(fights[k][1])] for k in slow], sig(deaths)])
     speeds = [1 / r[0] for r in rows]
-    chasm = {"name": ch["name"], "leader": ch["leader"], "first": ch["first"], "rank": sc.CARRY_RANK,
+    chasm = {"name": ch["name"], "leader": ch["leader"], "first": ch["first"], "rank": sc.CARRY_RANK, "wipe": sc.WIPE_ACTIONS,
              "opponents": round(sum(n for _, n in fights), 1), "team": [index[pid] for pid, _ in ch["team"]],
              "o": [round(g, 1) for g in sc._normalize(speeds)], "med": [sig(sc.roster_median(speeds))], "x": rows}
 

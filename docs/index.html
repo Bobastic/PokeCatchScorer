@@ -271,7 +271,7 @@ const I18N = {
     categories: { physical: "physique", special: "spéciale", status: "statut" },
     stats: ["PV", "ATQ", "DÉF", "A.SP", "D.SP", "VIT"],
     tok: { hp: "PV", hit: "coup", use: "statut", dot: "dot", counter: "riposte", burst: "rafale", lock: "blocage", para: "para", conf: "conf",
-      rounds: "tours", damage: "dégâts", faster: "devancés", actions: "actions" },
+      rounds: "tours", damage: "dégâts", faster: "devancés", actions: "actions", deaths: "K.O." },
     ui: {
       built: d => `Données du ${d}`, type: "Type", rarity: "Rareté", region: "Région", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
       prev: "Précédent", next: "Suivant", close: "Fermer",
@@ -290,19 +290,20 @@ const I18N = {
       biomes: () => `moyenne sur les ${D.biomes.length} biomes · notes individuelles, chaque Pokémon évalué seul`,
       tower: () => `${D.tower.opponents} adversaires possibles, pondérés par leur fréquence · un étage sur 10 est un étage de boss : l'un des 8 plus forts de ses types`,
       chasm: () => `un seul Pokémon de rang ${C.rank} · ${nf(C.opponents, 1)} adversaires en moyenne + les ${C.team.length} de ${C.leader} · ` +
-        "tous considérés niveau 100, combats doubles et triples non comptés · résistance du carry ignorée",
+        "tous considérés niveau 100, combats doubles et triples non comptés",
     },
     towerTip: "Le thème de chaque étage est une paire de types au hasard, et ses adversaires sont tirés parmi tous les Pokémon de l'un ou l'autre type. " +
       "Un Pokémon dont peu d'autres partagent le type apparaît donc plus souvent qu'un autre d'un type très fourni (une Fée plus qu'un Eau). " +
       "Un étage sur 10 est un étage de boss : l'un des 8 Pokémon au plus haut total de stats de base parmi les types du thème, donc les Pokémon forts apparaissent aussi plus souvent.",
     chasmTip: "Temps = nombre moyen d'actions pour finir un passage : vos attaques plus celles des adversaires (si vous êtes plus rapide, l'adversaire n'agit pas au dernier tour). " +
       "Jets de dégâts, coups critiques, précision et tours perdus sur un statut compris. Sauvages : forme de base 70 %, 1re évolution 25 %, 2e 5 %, par niveau seulement ; " +
-      "dresseurs : l'inverse, toutes évolutions. Jour et nuit comptent pour moitié chacun.",
+      "dresseurs : l'inverse, toutes évolutions. Jour et nuit comptent pour moitié chacun. " +
+      `Les PV du carry se gardent d'un combat à l'autre jusqu'au prochain Centre Pokémon ; chaque K.O. coûte ${C.wipe} actions, le temps que l'adversaire batte le reste de l'équipe.`,
     chasm: {
       per: n => `≈ ${n} actions`, ctx: (z, r) => `${z} · rang ${r}, seul`, label: "Temps de passage",
       desc: "Nombre moyen d'actions pour finir un passage : vos attaques plus celles des adversaires. Plus c'est bas, mieux c'est.",
       run: "par passage, tout compris", boss: l => `contre l'équipe de ${l}`, slow: "Où il perd le plus de temps",
-      each: (t, n) => `${t} actions × ${n}/passage`,
+      each: (t, n) => `${t} actions × ${n}/passage`, deaths: n => `par passage, ${n} actions chacun`,
     },
     wild: n => `${n} adversaires sauvages`, guards: n => `${n} gardiens`, guard: "GARDIEN",
     boss: {
@@ -323,8 +324,8 @@ const I18N = {
       inTower: "de la tour", inBiome: "de ce biome",
       offDesc: w => `À quelle vitesse il met K.O. les adversaires ${w}, en moyenne.`,
       rounds: "tours typiques pour un K.O. (moyenne géométrique sur les adversaires), statuts compris",
-      defDesc: w => `Sa résistance : ses PV face au coup moyen qu'il subit des adversaires ${w}.`,
-      damage: "meilleur coup subi typique (moyenne géométrique sur les adversaires)",
+      defDesc: w => `Sa résistance : ses PV face aux dégâts qu'il subit par action des adversaires ${w}, statuts compris.`,
+      damage: "dégâts subis par action : meilleur coup, brûlure/poison et auto-coups de confusion, tours perdus compris (moyenne géométrique sur les adversaires)",
       speedDesc: "Les combats se font en 1 contre 1 dans l'ordre de Vitesse : agir en premier, c'est frapper avant d'être frappé.",
       faster: "des adversaires qu'il devance (égalité : ½)",
       slowest: "K.O. les plus lents", hardest: "Plus gros frappeurs", rounds_u: "tours", dmg_u: "dégâts",
@@ -353,7 +354,7 @@ const I18N = {
     categories: { physical: "physical", special: "special", status: "status" },
     stats: ["HP", "ATK", "DEF", "SPA", "SPD", "SPE"],
     tok: { hp: "HP", hit: "hit", use: "use", dot: "dot", counter: "counter", burst: "burst", lock: "lock", para: "para", conf: "conf",
-      rounds: "rounds", damage: "damage", faster: "faster", actions: "actions" },
+      rounds: "rounds", damage: "damage", faster: "faster", actions: "actions", deaths: "KOs" },
     ui: {
       built: d => `Data built ${d}`, type: "Type", rarity: "Rarity", region: "Region", reset: "Reset filters", theme: "Light / dark theme",
       prev: "Previous", next: "Next", close: "Close",
@@ -372,19 +373,20 @@ const I18N = {
       biomes: () => `mean over all ${D.biomes.length} biomes · individual grades, each Pokémon rated on its own`,
       tower: () => `${D.tower.opponents} possible opponents, weighted by how often each shows up · every 10th floor is a boss floor: one of the 8 strongest of its types`,
       chasm: () => `single rank ${C.rank} Pokémon · ${nf(C.opponents, 1)} opponents on average + ${C.leader}'s ${C.team.length} · ` +
-        "everything treated as level 100, double and triple battles not counted · carry tankiness ignored",
+        "everything treated as level 100, double and triple battles not counted",
     },
     towerTip: "Each floor's theme is a random pair of types, and its opponents are drawn from every Pokémon of either type. " +
       "So a Pokémon whose type few others share shows up more often than one in a crowded type (a Fairy more than a Water). " +
       "Every 10th floor is a boss floor: one of the 8 Pokémon with the highest base-stat total among the theme's types, so strong Pokémon show up more too.",
     chasmTip: "Time = mean actions to clear one run: your attacks plus the opponents' (if you're faster, they don't act in the last round). " +
       "Damage rolls, crits, accuracy and turns lost to status moves included. Wild: base form 70%, first evolution 25%, second 5%, level evolutions only; " +
-      "trainers: the reverse, any evolution. Day and night count half each.",
+      "trainers: the reverse, any evolution. Day and night count half each. " +
+      `The carry's HP carries over between fights until the next Pokémon Center; each KO costs ${C.wipe} actions while the opponent beats the rest of the team.`,
     chasm: {
       per: n => `≈ ${n} actions`, ctx: (z, r) => `${z} · rank ${r}, solo`, label: "Time per run",
       desc: "Mean actions to clear one run: your attacks plus the opponents'. Lower is better.",
       run: "per run, everything included", boss: l => `against ${l}'s team`, slow: "Where it loses the most time",
-      each: (t, n) => `${t} actions × ${n}/run`,
+      each: (t, n) => `${t} actions × ${n}/run`, deaths: n => `per run, ${n} actions each`,
     },
     wild: n => `${n} wild opponents`, guards: n => `${n} guards`, guard: "GUARD",
     boss: {
@@ -405,8 +407,8 @@ const I18N = {
       inTower: "in the tower", inBiome: "in this biome",
       offDesc: w => `How fast it knocks out the opponents ${w}, on average.`,
       rounds: "typical rounds to KO (geometric mean over opponents), status included",
-      defDesc: w => `How well it holds up: its HP against the average hit it takes ${w}.`,
-      damage: "typical best hit taken (geometric mean over opponents)",
+      defDesc: w => `How well it holds up: its HP against the damage it takes per action ${w}, statuses included.`,
+      damage: "damage taken per action: best hit, burn/poison and confusion self-hits, lost turns included (geometric mean over opponents)",
       speedDesc: "Fights are 1v1 in Speed order: moving first means hitting before being hit.",
       faster: "of opponents it outspeeds (ties: ½)",
       slowest: "Slowest KOs", hardest: "Hardest hitters", rounds_u: "rounds", dmg_u: "dmg",
@@ -646,13 +648,14 @@ function poolBody(m, i, ctx, where) {
 
 // Chapter tab: actions per run, the leader's share, and where the time goes.
 function chasmBody(i) {
-  const [total, boss, slow] = C.x[i], t = T.chasm, k = T.tok;
+  const [total, boss, slow, deaths] = C.x[i], t = T.chasm, k = T.tok;
   const where = `<div class="mini"><span class="lbl">${t.slow}</span>` + slow.map(([j, a, n]) =>
     `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}</span><b>${t.each(nf(a, 1), nf(n, 1))}</b>`).join("") + `</div>`;
   return {
     ctx: t.ctx(esc(C.name), C.rank),
     body: block(t.label, t.desc, "o", C.o[i], "",
-      [[0, k.actions, nf(total, 1), t.run], [1, esc(C.leader), nf(boss, 1), t.boss(esc(C.leader))]],
+      [[0, k.actions, nf(total, 1), t.run], [1, esc(C.leader), nf(boss, 1), t.boss(esc(C.leader))],
+       [2, k.deaths, nf(deaths, 2), t.deaths(C.wipe)]],
       `${nf(total, 1)} ${k.actions}`, `${nf(1 / C.med[0])} ${k.actions}`, where),
   };
 }

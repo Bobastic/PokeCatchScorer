@@ -26,6 +26,18 @@ FOE_DAMAGE = 0.9  # Game: ENEMY_DAMAGE.trainer (underground fights are trainer n
 BAND = 50  # Floors sharing one cost table.
 POOL_TOP, POOL_SPECIALISTS = 40, 2  # Candidates: best on average, plus best per opponent.
 SEARCH_RUNS, FINAL_RUNS = 300, 2000
+# Game (team editor's keepOne): one form per FORMS group flagged single, base form included,
+# and TEAM_APART. scrape.py asserts both still match the bundle.
+SINGLE = {"deoxys", "rotom", "giratina", "shaymin", "arceus", "kyurem", "tornadus", "thundurus",
+          "landorus", "meloetta", "genesect"}
+APART = [("reshiram", {"kyurem", "kyurem-white"}), ("zekrom", {"kyurem", "kyurem-black"})]
+
+
+def clash(a: str, b: str) -> bool:
+    """Whether two Pokémon (ids) can't be in the same team."""
+    group = a.split("-")[0]
+    return (group in SINGLE and group == b.split("-")[0]) or any(
+        x == r and y in apart for r, apart in APART for x, y in ((a, b), (b, a)))
 
 
 def stat_mult(floor: int) -> float:  # Game: Sa(), past the level-100 floor (101).
@@ -33,14 +45,18 @@ def stat_mult(floor: int) -> float:  # Game: Sa(), past the level-100 floor (101
 
 
 def cost(m: sc.Pokemon, o: sc.Pokemon) -> float:
-    """Share of m's HP spent beating o: hits taken (one fewer when m moves first) x hit / HP."""
+    """Share of m's HP spent beating o: hits taken (one fewer when m moves first) plus status
+    damage (scorer.taken), over HP. m's lost turns (sleep, paralysis, freeze, confusion)
+    stretch the fight."""
     best, dealt = sc.best_attack(m, o, defender_candidate=False)
     _, rates = sc.status_rates(m, o, best)
     rounds = min(sc.rounds_to_ko(sc.MEAN_ROLL * dealt / sc.battle_hp(o), rates), sc.MAX_ROUNDS)
-    hit = FOE_DAMAGE * sc.MEAN_ROLL * sc.best_damage(o, m, attacker_candidate=False)
+    hit, status, lost = sc.taken(o, m)
+    turns = max(1, rounds) / (1 - lost)
     mine, theirs = m.combat_stats().speed, o.combat_stats(candidate=False).speed
     first = 1 if mine > theirs else 0.5 if mine == theirs else 0
-    return (max(1, rounds) - first) * hit / sc.battle_hp(m, candidate=True)
+    # ponytail: status stat drops (burn Atk, sleep Def... -25%) aren't counted.
+    return ((turns - first) * FOE_DAMAGE * hit + turns * status) / sc.battle_hp(m, candidate=True)
 
 
 def runs(n: int, wild: int, guards: int, seed: int) -> list[list[tuple[int, bool, int]]]:
@@ -91,11 +107,12 @@ def search(job) -> dict[tuple[int, ...], float]:
     """Single swaps until none helps, from a greedy team (floor-200 band's mean min cost) and
     from each start, never using `banned`. Returns every team tried with its depth."""
     prep, starts, banned = job
-    costs, plan, n_wild = prep["costs"], prep["plan"], prep["wild"]
+    costs, plan, n_wild, clashes = prep["costs"], prep["plan"], prep["wild"], prep["clashes"]
     pool = [p for p in prep["pool"] if p not in banned]
     mid = costs[min(len(costs) - 1, (200 - START) // BAND)]
     n = len(mid[pool[0]])
     tried: dict[tuple[int, ...], float] = {}
+    legal = lambda team: not any((a, b) in clashes for a in team for b in team)
 
     def score(team: list[int]) -> float:
         key = tuple(sorted(team))
@@ -104,11 +121,14 @@ def search(job) -> dict[tuple[int, ...], float]:
         return tried[key]
 
     def fill(team: list[int]) -> list[int]:  # Greedy completion to 3 members.
-        team = [m for m in team if m in pool][:3]
-        while len(team) < 3:
-            team.append(min((p for p in pool if p not in team),
-                            key=lambda p: sum(min(mid[m][o] for m in team + [p]) for o in range(n))))
-        return team
+        kept: list[int] = []
+        for m in team:
+            if m in pool and len(kept) < 3 and legal(kept + [m]):
+                kept.append(m)
+        while len(kept) < 3:
+            kept.append(min((p for p in pool if p not in kept and legal(kept + [p])),
+                            key=lambda p: sum(min(mid[m][o] for m in kept + [p]) for o in range(n))))
+        return kept
 
     for team in [fill([]), *(fill(list(t)) for t in starts)]:
         best = score(team)
@@ -117,7 +137,8 @@ def search(job) -> dict[tuple[int, ...], float]:
             improved = False
             for slot in range(3):
                 for p in pool:
-                    if p not in team and score(trial := team[:slot] + [p] + team[slot + 1:]) > best:
+                    trial = team[:slot] + [p] + team[slot + 1:]
+                    if p not in team and legal(trial) and score(trial) > best:
                         team, best, improved = trial, tried[tuple(sorted(trial))], True
     return tried
 
@@ -187,7 +208,8 @@ def prepare(biome_id: str) -> dict:
     for lo in range(START, FLOORS + 1, BAND):
         opp = foes(stat_mult(lo + BAND // 2))
         costs.append({m: [cost(roster[m], o) for o in opp] for m in pool})
-    return {"id": biome_id, "types": types, "wild": len(wild), "pool": pool, "costs": costs,
+    clashes = {(a, b) for a in pool for b in pool if a != b and clash(roster[a].id, roster[b].id)}
+    return {"id": biome_id, "types": types, "wild": len(wild), "pool": pool, "costs": costs, "clashes": clashes,
             "plan": runs(SEARCH_RUNS, len(wild), len(guards), seed=1),
             "final": runs(FINAL_RUNS, len(wild), len(guards), seed=2),
             "by_score": by_score[:12]}

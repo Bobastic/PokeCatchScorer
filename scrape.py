@@ -14,6 +14,7 @@ import urllib.request
 from pathlib import Path
 
 from scorer import TYPE_CHART, effectiveness
+from teams import SINGLE
 
 BOOT_URL = "https://pokecatch-online.pages.dev/boot.js"
 OUT = Path(__file__).parent / "data"
@@ -196,12 +197,12 @@ def expand_forms(raw: list, types_fr: dict) -> list[dict]:
         first = item[0][0]
         if first == "heat":  # Rotom
             forms += [{"id": 47901 + i, "base": 479, "slug": f"rotom-{k}", "form": f"Forme {fr}",
-                       "types": ["electric", t], "move": mv,
+                       "types": ["electric", t], "move": mv, "single": True,
                        "stats": {"hp": 50, "atk": 65, "def": 107, "spa": 105, "spd": 107, "spe": 86}}
                       for i, (k, fr, t, mv) in enumerate(item)]
         elif first == "fire":  # Arceus plates
             forms += [{"id": 49301 + i, "base": 493, "slug": f"arceus-{t}", "form": types_fr[t],
-                       "types": [t], "plate": t} for i, (t, _fr) in enumerate(item)]
+                       "types": [t], "plate": t, "single": True} for i, (t, _fr) in enumerate(item)]
         elif first == "summer":  # Deerling / Sawsbuck seasons
             for i, (k, fr) in enumerate(item):
                 forms += [{"id": 58501 + i, "base": 585, "slug": f"deerling-{k}", "form": f"Forme {fr}",
@@ -210,7 +211,7 @@ def expand_forms(raw: list, types_fr: dict) -> list[dict]:
                            "types": ["normal", "grass"]}]
         elif first == "douse":  # Genesect drives
             forms += [{"id": 64901 + i, "base": 649, "slug": f"genesect-{k}", "form": f"Module {fr}",
-                       "types": ["bug", "steel"], "techno": t} for i, (k, fr, t) in enumerate(item)]
+                       "types": ["bug", "steel"], "techno": t, "single": True} for i, (k, fr, t) in enumerate(item)]
         else:
             raise ValueError(f"unknown FORMS generator starting with {first!r}; bundle changed")
     return forms
@@ -260,6 +261,9 @@ def build(src: str):
                          "legendary": False, "mythical": False, "unique": True})
     # a.FORMS
     forms = expand_forms(literal_after(src, "", module_at(src, "FORMS")), types_fr)
+    assert ({by_id[f["base"]]["key"].split("-")[0] for f in forms if f.get("single")} == SINGLE
+            and literal_after(src, ",TEAM_APART:", cfg_at) == [[643, [646, 64602]], [644, [646, 64601]]]), \
+        "team rules changed: update teams.py SINGLE/APART"
     for fm in forms:
         if "evo" in fm:
             evolutions[fm["id"]] = fm["evo"]
@@ -523,7 +527,7 @@ def build(src: str):
 
 def build_chapter(src: str, pokemon: list[dict]) -> dict:
     """The last Unova chapter (Route 11 -> Giant Chasm, then its leader): expected opponents per
-    run, everyone level 100. Ports the game's route nodes (wild and trainer counts), wild pools
+    run between each two heals, everyone level 100. Ports the game's route nodes (wild and trainer counts), wild pools
     (a.HABITATS, base weights) and stage rolls (Te/Se: STAGE_ODDS; wild Pokémon favour the base
     stage and only evolve by level, trainers favour the last stage and evolve any way)."""
     dex_list = {p["id"]: p for p in literal_after(src, "a.POKEDEX=")}
@@ -574,8 +578,13 @@ def build_chapter(src: str, pokemon: list[dict]) -> dict:
             chapter_pool[d] = chapter_pool.get(d, 0) + w / sum(pool.values())
     # Trainer size: 1 + Q(0, min(2, floor(chapters into the region / 2) + 1)), or step tsize.
     size = (1 + 1 + min(2, (len(unova) - 1) // 2 + 1)) / 2
-    fights: dict[int, float] = {}
-    for s in routes:
+    segments: list[dict[int, float]] = []  # Opponents between two heals (HP carries over within one).
+    for s in steps:
+        if s["kind"] == "heal" or not segments:
+            segments.append({})
+        if s["kind"] != "route":
+            continue
+        fights = segments[-1]
         share = 0.5 if s.get("day") or s.get("night") else 1.0  # Day and night count half each.
         pool = pool_of(s) or chapter_pool
         add = lambda shares, n: [fights.__setitem__(d, fights.get(d, 0) + n * share * p) for d, p in shares.items()]
@@ -595,11 +604,11 @@ def build_chapter(src: str, pokemon: list[dict]) -> dict:
               "base_stats": {"hp": dex_list[d]["stats"]["hp"], "attack": dex_list[d]["stats"]["atk"],
                              "defense": dex_list[d]["stats"]["def"], "special_attack": dex_list[d]["stats"]["spa"],
                              "special_defense": dex_list[d]["stats"]["spd"], "speed": dex_list[d]["stats"]["spe"]}}
-             for d in sorted(fights) if d not in by_dex]  # No damaging move (Ditto): not in the roster.
+             for d in sorted({d for seg in segments for d in seg}) if d not in by_dex]  # No damaging move (Ditto): not in the roster.
     for e in extra:
         by_dex[e["dex"]] = e["id"]
     return {"name": gym["name"], "leader": gym["leader"], "first": routes[0]["name"], "power": gym.get("power", 1),
-            "fights": [[by_dex[d], round(n, 4)] for d, n in sorted(fights.items(), key=lambda kv: -kv[1])],
+            "fights": [[[by_dex[d], round(n, 4)] for d, n in sorted(seg.items(), key=lambda kv: -kv[1])] for seg in segments],
             "team": [[by_dex[d], lv] for d, lv in gym["team"]], "extra": extra}
 
 

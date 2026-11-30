@@ -204,7 +204,7 @@ class ScoringTests(unittest.TestCase):
             hits_to_ko(candidate, dual) * hits_to_ko(candidate, solo)))  # Geometric mean.
         flyer = pokemon("Flyer", ("Flying",), (FLYING,))  # Immune to the only move.
         self.assertAlmostEqual(underground_scores(candidate, ("Flying",), [flyer]).offense, 1 / MAX_ROUNDS)
-        mean_incoming = sqrt(best_damage(dual, candidate, attacker_candidate=False)
+        mean_incoming = MEAN_ROLL * sqrt(best_damage(dual, candidate, attacker_candidate=False)
                              * best_damage(solo, candidate, attacker_candidate=False))
         self.assertAlmostEqual(score.defense,
                                candidate.combat_stats().hp / mean_incoming)
@@ -328,7 +328,7 @@ class ScoringTests(unittest.TestCase):
             hits_to_ko(candidate, wild) ** (10 / 11) * hits_to_ko(candidate, doubled) ** (1 / 11)))
         incoming = (best_damage(wild, candidate, attacker_candidate=False) ** (10 / 11)
                     * best_damage(doubled, candidate, attacker_candidate=False) ** (1 / 11))
-        self.assertAlmostEqual(score.defense, candidate.combat_stats().hp / incoming)
+        self.assertAlmostEqual(score.defense, candidate.combat_stats().hp / (MEAN_ROLL * incoming))
 
     def test_scraper_parses_bundle_literals_without_executing(self):
         from scrape import Parser, Spread
@@ -355,8 +355,34 @@ class TeamRunTests(unittest.TestCase):
         # the others (2.0, half a KO each) finish the job: 4 + 0.5 + 0.5 floors -> 5.
         self.assertEqual(depth((0, 1, 2), costs, [[(1, False, -1)] * 20], n_wild=2), 5)
 
+    def test_foe_status(self):
+        from scorer import foe_status
+        poisoner = pokemon("Poisoner", ("Poison",), (ROCK, TOXIC))
+        # Lands 0.3 x 0.75 a turn while unpoisoned, lasts 5: held 1.125 / 2.125 of the turns,
+        # and the status move is used 30% of the remaining ones.
+        share, dot, lost, confused = foe_status(poisoner, WATER, ROCK)
+        self.assertAlmostEqual(dot, 1.125 / 2.125)
+        self.assertAlmostEqual(share, 0.3 * (1 - dot))
+        self.assertEqual(lost, 0)
+        self.assertEqual(foe_status(poisoner, pokemon("Steel", ("Steel",), (ROCK,)), ROCK), (0, 0, 0, 0))
+
+    def test_clash(self):
+        from teams import clash
+        self.assertTrue(clash("arceus", "arceus-fire"))
+        self.assertTrue(clash("rotom-wash", "rotom-heat"))
+        self.assertTrue(clash("kyurem-black", "zekrom"))
+        self.assertTrue(clash("reshiram", "kyurem"))
+        self.assertFalse(clash("reshiram", "kyurem-black"))
+        self.assertFalse(clash("reshiram", "zekrom"))
+        self.assertFalse(clash("castform-sunny", "castform-rainy"))  # Not a single-form group.
+
 
 class ChapterTests(unittest.TestCase):
+    def test_chapter_deaths(self):
+        from scorer import chapter_deaths
+        # HP carries over within a stretch (0.4 x 3 kills once), heals reset it; two runs averaged.
+        self.assertEqual(chapter_deaths([0.4, 1.0], [[[0, 0, 0], [0, 0]], [[1], [0]]]), 1)
+
     def test_hits_to_ko(self):
         from scorer import hits_to_ko
         self.assertEqual(hits_to_ko(1 / 0.85), 1)  # The lowest roll still KOs.

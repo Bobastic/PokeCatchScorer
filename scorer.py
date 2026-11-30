@@ -104,12 +104,12 @@ class BossScores:
 @dataclass(frozen=True)
 class PoolScores:
     offense: float  # 1 / geometric mean rounds to KO (status included).
-    defense: float  # HP / geometric mean incoming hit, not hits survived.
+    defense: float  # HP / geometric mean damage taken per own action (statuses included), not hits survived.
     opponents: int
     speed: float | None = None  # Fraction outsped, with ties worth 0.5.
     # Formula parts, for display.
     rounds: float = 0.0  # Geometric mean rounds to KO.
-    incoming: float = 0.0  # Geometric mean best-hit damage taken.
+    incoming: float = 0.0  # Geometric mean damage taken per own action.
     slowest: tuple = ()  # Top 3 (opponent, rounds to KO).
     hardest: tuple = ()  # Top 3 (opponent, damage taken).
 
@@ -314,6 +314,44 @@ def steady(rate: float, turns: float) -> float:
     return turns * rate / (turns * rate + 1)
 
 
+# Statuses on your side, in the holder's turns: (turns held, share of them lost). Game:
+# STATUS_FX.DOT_TURNS 5; PARA_TURNS 3 at FULL_PARA_CHANCE 1/4; sleep 1-3 lost turns, then it
+# wakes and acts; freeze until a THAW_CHANCE 1/5 per turn (the thaw turn acts).
+HOLD = {"burn": (5, 0.0), "poison": (5, 0.0), "paralysis": (3, 0.25), "sleep": (3, 2 / 3), "freeze": (5, 0.8)}
+
+
+def foe_status(foe: Pokemon, target: Pokemon, best: Move | None) -> tuple[float, float, float, float]:
+    """The foe's statuses on a candidate: (share of the foe's turns on a status move, share of
+    the target's turns burned or poisoned, share of its turns lost, share confused). A major
+    status outlasts the fight (only its turns or a heal end it), so the target holds one for a
+    steady share of its turns: per kind, rate x turns / (1 + sum of rate x turns). Confusion
+    ends with the fight but is treated alike; it stacks on top, so it is tracked separately."""
+    _, rates = status_rates(foe, target, best)
+    held = dict.fromkeys(HOLD, 0.0)
+    confused = 0.0
+    if any(rates(0, 0)):
+        for _ in range(30):  # Fixed point: landing rates depend on the shares held.
+            h = sum(held.values())
+            load = {k: rates(h, confused, frozenset({k}))[1] * t for k, (t, _) in HOLD.items()}
+            held = {k: x / (1 + sum(load.values())) for k, x in load.items()}
+            confused = steady(rates(h, confused)[2], sum(CONFUSION_TURNS) / len(CONFUSION_TURNS))
+    lost = sum(held[k] * skip for k, (_, skip) in HOLD.items()) + confused * CONFUSION_SELF_HIT
+    return rates(sum(held.values()), confused)[0], held["burn"] + held["poison"], min(lost, 0.95), confused
+
+
+def taken(foe: Pokemon, target: Pokemon) -> tuple[float, float, float]:
+    """Per round against this foe: (the foe's hit, status damage, share of the target's turns
+    lost). Hits use the mean roll with crits and skip the foe's status-move turns; status
+    damage is burn/poison ticks (1/8 of battle HP) plus confusion self-hits (game: a typeless
+    40-power hit on itself, no roll)."""
+    best, dealt = best_attack(foe, target, attacker_candidate=False)
+    share, dot, lost, confused = foe_status(foe, target, best)
+    own = target.combat_stats()
+    self_hit = (2 * 100 / 5 + 2) * 40 * own.attack / own.defense / 50 + 2
+    status = dot * STATUS_TICK * battle_hp(target, candidate=True) + confused * CONFUSION_SELF_HIT * self_hit
+    return MEAN_ROLL * dealt * (1 - share), status, lost
+
+
 def boss_scores(candidate: Pokemon, boss: Pokemon, info: BossInfo = BossInfo()) -> BossScores:
     """Offense: share of the elite-5 boss's HP removed per round. Like the game's estimate
     ($n), the fight is endless: the boss holds a major status for a steady share of rounds
@@ -371,7 +409,8 @@ def _pool_scores(candidate: Pokemon, opponents: list[Pokemon], *,
         best, dealt = best_attack(candidate, o, defender_candidate=False)
         _, rates = status_rates(candidate, o, best)
         each_rounds.append(rounds_to_ko(MEAN_ROLL * dealt / battle_hp(o), rates))
-        each_damage.append(best_damage(o, candidate, attacker_candidate=False))
+        hit, status, lost = taken(o, candidate)
+        each_damage.append((hit + status) / (1 - lost))  # Per turn it gets to act.
     geomean = lambda values: exp(sum(w * log(v) for w, v in zip(weights, values)))
     rounds = geomean(min(r, MAX_ROUNDS) for r in each_rounds)  # Can't hurt it: the game's round limit.
     offense = 1 / rounds
@@ -461,6 +500,8 @@ def tower_scores(candidate: Pokemon, opponents: list[Pokemon],
 CARRY_RANK = RANK_MAX  # Chapter tab: a rank-5 carry, every stat x1.15^5 (game: UNDERGROUND.RANK_STAT).
 HIT_SAMPLES, HIT_MAX = 4000, 40
 GYM_HP_MULT = 1.3  # Game: GYM_HP_MULT x the gym's power (full 6-member team: no small-team bonus).
+CHAPTER_FOE_DAMAGE = 0.9  # Game: ENEMY_DAMAGE.trainer.
+WIPE_ACTIONS = 15  # Estimate: the other five falling (about 3 actions each) once the carry is down.
 
 
 @cache
@@ -485,12 +526,13 @@ def hits_to_ko(share: float) -> float:
     return sum(bisect_left(s, need) / HIT_SAMPLES for s in sums)  # Sum of P(not KO after j hits).
 
 
-def chapter_time(candidate: Pokemon, opponents: list[Pokemon]) -> list[float]:
-    """Mean actions to beat each opponent solo (the carry's turns plus the opponent's), for a
-    rank-5 carry: hits to KO over accuracy, turns lost to status moves, and the opponent skips
-    the last round when the carry is faster."""
+def chapter_time(candidate: Pokemon, opponents: list[Pokemon]) -> list[tuple[float, float]]:
+    """Per opponent, solo for a rank-5 carry: mean actions to beat it (the carry's turns plus the
+    opponent's) and the share of the carry's HP it takes. Hits to KO over accuracy, turns lost to
+    status moves and to the opponent's statuses (taken()), and the opponent skips the last round
+    when the carry is faster."""
     carry = replace(candidate, stats=candidate.stats.scaled(RANK_STAT ** CARRY_RANK))
-    own = carry.combat_stats().speed
+    own, hp = carry.combat_stats().speed, battle_hp(carry, candidate=True)
     out = []
     for o in opponents:
         best, dealt = best_attack(carry, o, defender_candidate=False)
@@ -499,9 +541,29 @@ def chapter_time(candidate: Pokemon, opponents: list[Pokemon]) -> list[float]:
             turns = hits_to_ko(dealt / best.accuracy / battle_hp(o)) / best.accuracy / (1 - rates(0, 0)[0])
         else:
             turns = inf
+        hit, status, lost = taken(o, carry)
+        turns = min(turns / (1 - lost), MAX_ROUNDS)
         theirs = o.combat_stats(candidate=False).speed
-        out.append(2 * min(turns, MAX_ROUNDS) - (1 if own > theirs else 0.5 if own == theirs else 0))
+        first = 1 if own > theirs else 0.5 if own == theirs else 0
+        # ponytail: trainer damage (x0.9) for everyone; wild opponents hit x0.85.
+        out.append((2 * turns - first, ((turns - first) * CHAPTER_FOE_DAMAGE * hit + turns * status) / hp))
     return out
+
+
+def chapter_deaths(costs: list[float], plan: list[list[list[int]]]) -> float:
+    """Mean carry deaths per run. plan: per run, per stretch between heals, the opponents (indexes
+    into costs, HP shares). HP carries over within a stretch; a wipe restarts with everyone healed.
+    ponytail: the fight it dies in counts as won and the run goes on, progress is kept."""
+    deaths = 0
+    for run in plan:
+        for stretch in run:
+            hp = 1.0
+            for o in stretch:
+                hp -= costs[o]
+                if hp <= 0:
+                    deaths += 1
+                    hp = 1.0
+    return deaths / len(plan)
 
 
 def roster_median(values: list[float]) -> float | None:
