@@ -251,7 +251,7 @@ class ScoringTests(unittest.TestCase):
         dual = pokemon("Dual", ("Water", "Fire"), (ELECTRIC,))
         boss = pokemon("Boss", ("Fire",), (ELECTRIC,), legendary=True)
         unevolved = Pokemon("unevolved", "Unevolved", ("Fire",), water.stats, water.moves,
-                            "common", True, underground=False)
+                            "common", True, underground=False, tower=False)
         opponents, weights = tower_pool([water, dual, boss, unevolved])
         self.assertEqual([p.id for p in opponents], ["water", "dual"])
         # 153 type pairs: 17 contain Water (pool: both), 16 more contain Fire only (pool: dual).
@@ -367,7 +367,10 @@ class TeamRunTests(unittest.TestCase):
         self.assertEqual(foe_status(poisoner, pokemon("Steel", ("Steel",), (ROCK,)), ROCK), (0, 0, 0, 0))
 
     def test_clash(self):
-        from teams import clash
+        from teams import clash as clash_with
+        rules = {"single": ["arceus", "kyurem", "rotom"],  # As scraped: data/rules.json.
+                 "apart": [["reshiram", ["kyurem", "kyurem-white"]], ["zekrom", ["kyurem", "kyurem-black"]]]}
+        clash = lambda a, b: clash_with(a, b, rules)
         self.assertTrue(clash("arceus", "arceus-fire"))
         self.assertTrue(clash("rotom-wash", "rotom-heat"))
         self.assertTrue(clash("kyurem-black", "zekrom"))

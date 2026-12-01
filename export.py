@@ -47,6 +47,7 @@ def main() -> None:
     # Display-only fields the scorer doesn't need.
     raw = {r["id"]: r for r in json.loads((ROOT / "data" / "pokemon.json").read_text(encoding="utf-8"))}
     biome_names = {r["id"]: r["name"] for r in json.loads((ROOT / "data" / "biomes.json").read_text(encoding="utf-8"))}
+    regions = json.loads((ROOT / "data" / "rules.json").read_text(encoding="utf-8"))["regions"]
 
     bosses = []
     for boss in sorted(data.bosses, key=lambda p: raw[p.id]["dex"]):
@@ -139,6 +140,9 @@ def main() -> None:
         "chart": {a: [sorted(g) for g in groups] for a, groups in sc.TYPE_CHART.items()},
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
         "bosses": bosses, "biomes": biomes, "tower": tower, "chasm": chasm,
+        # Boss region tags: [name, last dex], the game's regions that have bosses (forms: dex = species x 100 + n).
+        "regions": [[name, hi] for k, (name, hi) in enumerate(regions) if any(
+            (regions[k - 1][1] if k else 0) < (d if d < 1000 else d // 100) <= hi for d in (raw[b["id"]]["dex"] for b in bosses))],
     }
     out = ROOT / "docs" / "scores.js"
     out.write_text("window.SCORES = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",

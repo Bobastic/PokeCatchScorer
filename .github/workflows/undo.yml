@@ -1,0 +1,29 @@
+# Put back the page's previous data if the last "Update data" run published something wrong.
+name: Undo last data update
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: update
+
+jobs:
+  undo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(git log -1 --format=%s)" != "data: update from the game bundle" ]; then
+            echo "::error::The last commit isn't a data update: nothing undone."; exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git revert --no-edit HEAD
+          git push
+          if [ "$GITHUB_REF_NAME" = master ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true; fi

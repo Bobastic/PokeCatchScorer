@@ -1,0 +1,39 @@
+# Rebuild the page from the game's current bundle. Run it from the Actions tab (phone: GitHub app).
+# Nothing is published unless every step passes: a failed run leaves the site as it was.
+# Run on another branch to try it without touching the site (Pages serves master's docs/).
+name: Update data
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency: update
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+      - run: uv run scrape.py
+      - run: uv run python -m unittest test_scorer
+      - run: uv run teams.py
+      - run: uv run export.py
+      - name: Smoke test the page
+        run: |
+          uv run --with playwright playwright install --with-deps chromium
+          uv run --with playwright python smoke.py
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/scores.js
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "data: update from the game bundle"
+          git push
+          if [ "$GITHUB_REF_NAME" = master ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true; fi

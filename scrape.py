@@ -8,18 +8,26 @@ Run: uv run scrape.py [--bundle path/to/app.js]
 """
 
 import json
+import os
 import re
 import sys
 import urllib.request
 from pathlib import Path
 
 from scorer import TYPE_CHART, effectiveness
-from teams import SINGLE
 
 BOOT_URL = "https://pokecatch-online.pages.dev/boot.js"
 OUT = Path(__file__).parent / "data"
 SHINY_LOCKED_BASES = {442, 479}  # Spiritomb, Rotom (+ its forms): confirmed by the user, not in the code.
-MAX_DEX = 649  # Unova's last id; assumes every region is completed (the underground pool grows with them).
+
+
+def warn(msg: str):  # A GitHub Actions annotation in CI, so it shows on the run's page.
+    print(("::warning::" if os.environ.get("GITHUB_ACTIONS") else "warning: ") + msg, file=sys.stderr)
+
+
+def regions_of(src: str) -> list[dict]:
+    """a.STORY.REGIONS; announced regions have no key or dex range yet."""
+    return [r for r in literal_after(src, "REGIONS:", src.index("REGIONS:[{key:")) if r.get("key") and r.get("dex")]
 
 
 def fetch(url: str) -> str:
@@ -212,8 +220,8 @@ def expand_forms(raw: list, types_fr: dict) -> list[dict]:
         elif first == "douse":  # Genesect drives
             forms += [{"id": 64901 + i, "base": 649, "slug": f"genesect-{k}", "form": f"Module {fr}",
                        "types": ["bug", "steel"], "techno": t, "single": True} for i, (k, fr, t) in enumerate(item)]
-        else:
-            raise ValueError(f"unknown FORMS generator starting with {first!r}; bundle changed")
+        else:  # ponytail: a new region's generated forms are skipped until ported here.
+            warn(f"unknown FORMS generator starting with {first!r}: its forms are skipped")
     return forms
 
 
@@ -228,9 +236,12 @@ def build(src: str):
         "MOVE_POWER_OVERRIDES", "SIGNATURE_POWER", "MULTI_HIT", "MULTI_HIT_ODDS", "MOVE_LEVELS",
         "MOVE_FLOOR_FROM", "MOVE_RECHARGE", "MOVE_BLACKLIST", "ACC_CURVE", "TIER_MIN", "TIERS",
         "SHINY_STAT_BONUS", "UNDERGROUND", "LEGEND_ZONE", "STATUS_MOVE_CHANCE", "STATUS_FX",
-        "BOSS_STATUS", "ENEMY_HP_PER_ALLY", "ELITE")}
-    sinnoh = re.search(r'key:"sinnoh",[^}]*?dex:\[(\d+),(\d+)\]', src)
-    sinnoh_lo, sinnoh_hi = int(sinnoh.group(1)), int(sinnoh.group(2))
+        "BOSS_STATUS", "ENEMY_HP_PER_ALLY", "ELITE", "TOWER")}
+    regions = regions_of(src)
+    sinnoh_lo, sinnoh_hi = next(r["dex"] for r in regions if r["key"] == "sinnoh")
+    # Opponent pools end at the last region's id (all completed): underground pe(), tower z().
+    underground_max = max(151, *(r["dex"][1] for r in regions if not r.get("follows")))
+    tower_max = min(cfg["TOWER"]["MAX_DEX"], max(r["dex"][1] for r in regions if not r.get("wip")))
 
     # The scorer's chart must be the game's chart.
     for atk in TYPE_CHART:
@@ -256,14 +267,13 @@ def build(src: str):
     # a.SPECIALS: event copies flagged unique (kept for family counts, never output).
     specials = literal_after(src, "", module_at(src, "SPECIALS"))
     by_id = {p["id"]: p for p in dex_list}
-    for sp in specials:
-        dex_list.append({**by_id[sp["base"]], "id": sp["id"], "num": sp["base"], "name": sp["name"],
-                         "legendary": False, "mythical": False, "unique": True})
+    for sp in specials:  # Some override types, stats and learnset; `label` replaces `name`.
+        dex_list.append({**by_id[sp["base"]], "id": sp["id"], "num": sp["base"], "name": sp.get("label", sp.get("name")),
+                         "legendary": False, "mythical": False, "unique": True,
+                         **{k: sp[k] for k in ("types", "stats") if k in sp},
+                         **({"learn": [e for e in sp["learn"] if e[1] in moves]} if "learn" in sp else {})})
     # a.FORMS
     forms = expand_forms(literal_after(src, "", module_at(src, "FORMS")), types_fr)
-    assert ({by_id[f["base"]]["key"].split("-")[0] for f in forms if f.get("single")} == SINGLE
-            and literal_after(src, ",TEAM_APART:", cfg_at) == [[643, [646, 64602]], [644, [646, 64601]]]), \
-        "team rules changed: update teams.py SINGLE/APART"
     for fm in forms:
         if "evo" in fm:
             evolutions[fm["id"]] = fm["evo"]
@@ -284,6 +294,11 @@ def build(src: str):
         dex_list.append(rec)
 
     dex = {p["id"]: p for p in dex_list}
+    # Team editor (keepOne): one form per group flagged single, base form included; TEAM_APART pairs.
+    rules = {"single": sorted({by_id[f["base"]]["key"].split("-")[0] for f in forms if f.get("single")}),
+             "apart": [[dex[a]["key"], [dex[b]["key"] for b in bs]]
+                       for a, bs in literal_after(src, ",TEAM_APART:", cfg_at)],
+             "regions": [[r["name"], r["dex"][1]] for r in regions if not r.get("follows")]}
 
     # Game module: family links replace two evolutions, three species get extra moves.
     family_links = {137: [233], 233: [474]}
@@ -427,6 +442,10 @@ def build(src: str):
         assert not set(status) & set(cfg["MOVE_BLACKLIST"]), "blacklisted status move: order port"
         return damaging, status
 
+    def pool_member(p, rarity, cap) -> bool:
+        return (p["id"] <= cap and rarity != "legendary" and not p.get("baby")
+                and not any(e["to"] <= cap and e["to"] in dex for e in evolutions.get(p["id"], [])))
+
     category = {"phys": "physical", "spec": "special"}
     # Sprite content box [x1, y1, x2, y2] in the 68x56 sprite, for cropping (web page only).
     bounds = literal_after(src, "a.SPRITE_BOUNDS=")
@@ -437,7 +456,7 @@ def build(src: str):
         t = tier(p["id"])
         mv, st = level_100_moves(p)
         if not mv:
-            print(f"warning: {p['name']} has no damaging move at level 100; skipped", file=sys.stderr)
+            warn(f"{p['name']} has no damaging move at level 100; skipped")
             continue
         used.update(mv, st)
         rarity = cfg["TIERS"][t]["key"]
@@ -450,11 +469,10 @@ def build(src: str):
                            "special_defense": p["stats"]["spd"], "speed": p["stats"]["spe"]},
             "rarity": rarity,
             "shiny_eligible": rarity != "legendary" and base not in SHINY_LOCKED_BASES,
-            # Underground U(): ids within completed regions (all: <= 649, so never forms), not
-            # legendary/mythical/baby/unique, and fully evolved.
-            "underground": (p["id"] <= MAX_DEX and rarity != "legendary" and not p.get("baby")
-                            and not any(e["to"] <= MAX_DEX and e["to"] in dex
-                                        for e in evolutions.get(p["id"], []))),
+            # Underground B(): ids within completed regions (so never forms), not
+            # legendary/mythical/baby/unique, and fully evolved within them. The tower caps lower.
+            "underground": pool_member(p, rarity, underground_max),
+            "tower": pool_member(p, rarity, tower_max),
             "moves": mv + st,  # status moves last, in the game's learn order
             "sprite_bounds": bounds.get(f"assets/pokemon/{p['id']}.png"),
         })
@@ -476,8 +494,8 @@ def build(src: str):
                 continue
             elif isinstance(item[0][0], int):  # Therian forms: [species, name, hp, power]
                 zones += [{"id": t[0] * 100 + 1, "hp": t[2]} for t in item]
-            else:
-                raise ValueError(f"unknown zone generator {item[0]!r}; bundle changed")
+            else:  # ponytail: a new region's generated zones are skipped until ported here.
+                warn(f"unknown zone generator starting with {item[0]!r}: its bosses are skipped")
         for zone in zones:
             assert not zone.get("elite"), "per-zone elite knobs: port eliteKnobs()"
             if zone.get("noElite"):
@@ -485,7 +503,7 @@ def build(src: str):
             # A zone with `forms` rotates its boss weekly; knobs(): zone hp, then formKnobs.
             for form in zone.get("forms", [zone["id"]]):
                 if form not in by_dex:
-                    print(f"warning: boss {form} not in roster; skipped", file=sys.stderr)
+                    warn(f"boss {form} not in roster; skipped")
                     continue
                 hp = zone.get("formKnobs", {}).get(str(form), {}).get("hp", zone.get("hp", lz["HP"]))
                 boss = {"id": by_dex[form]["id"], "hp": hp * elite["HP"]["5"]}
@@ -522,7 +540,7 @@ def build(src: str):
         return rec
 
     out_moves = [move_record(m) for m in sorted(used)]
-    return out_pokemon, out_moves, out_biomes, out_bosses
+    return out_pokemon, out_moves, out_biomes, out_bosses, rules
 
 
 def build_chapter(src: str, pokemon: list[dict]) -> dict:
@@ -541,13 +559,14 @@ def build_chapter(src: str, pokemon: list[dict]) -> dict:
     odds = literal_after(src, ",STAGE_ODDS:", cfg_at)
     assert literal_after(src, ",TRAINER_ITEM_EVO_LEVEL:", cfg_at) <= 100, "trainer evolution rule changed"
     steps = chapter["steps"]
+    max_dex = next(r["dex"][1] for r in regions_of(src) if r["key"] == "unova")
     gym = next(s for s in steps if s["kind"] == "gym")
 
     def stages(d: int, trainer: bool) -> dict[int, float]:  # Te() then Se(): 3 stages max.
         chain = [d]
         while len(chain) < 3:
             e = next((e for e in evolutions.get(chain[-1], [])
-                      if e["to"] <= MAX_DEX and ("level" in e or trainer)), None)
+                      if e["to"] <= max_dex and ("level" in e or trainer)), None)
             if not e:
                 break
             chain.append(e["to"])
@@ -619,15 +638,15 @@ def english_names(pokemon: list[dict], moves: list[dict], biomes: list[dict], pl
     ui = literal_after(src, "(window.I18N=window.I18N||{}).en=")  # French UI string -> English.
     names = {}
     for p in pokemon:  # Forms: base name + translated label ("Giratina (Origin Forme)"), or a UI string.
-        base = data["pokemon"][str(p["dex"] if p["dex"] < 1000 else p["dex"] // 100)][0]
-        form = re.fullmatch(r".* \((.*)\)", p["name"])
-        label = form and (p["types"][0] if p["id"].startswith("arceus-") else ui[form.group(1)])  # Arceus: its type
-        names[p["name"]] = f"{base} ({label})" if form else ui[p["name"]] if p["dex"] > 1000 else base  # ("Roche" ≠ Boulder).
+        form = re.fullmatch(r"(.*) \((.*)\)", p["name"])
+        base = data["pokemon"].get(str(p["dex"] if p["dex"] < 1000 else p["dex"] // 100), [form and form.group(1) or p["name"]])[0]
+        label = form and (p["types"][0] if p["id"].startswith("arceus-") else ui.get(form.group(2), form.group(2)))  # Arceus: its type
+        names[p["name"]] = f"{base} ({label})" if form else ui.get(p["name"], p["name"]) if p["dex"] > 1000 else base  # ("Roche" ≠ Boulder).
     for m in moves:  # Typed variants (judgment-fire) share the base move's name.
-        names[m["name"]] = data["moves"].get(m["id"]) or data["moves"][m["id"].rsplit("-", 1)[0]]
+        names[m["name"]] = data["moves"].get(m["id"]) or data["moves"].get(m["id"].rsplit("-", 1)[0], m["name"])
     for b in biomes:
-        names[b["name"]] = ui[b["name"]]
-    for name in places:  # Chapter tab: route, area and leader names.
+        names[b["name"]] = ui.get(b["name"], b["name"])
+    for name in places:  # Chapter tab's route, area and leader names; regions.
         names[name] = ui.get(name, name)
     return {fr: en for fr, en in names.items() if fr != en}
 
@@ -645,15 +664,16 @@ def main():
         url = re.search(r'js:"(https://[^"]+/bundle/app\.[0-9a-f]+\.js)"', boot).group(1)
         print(f"bundle: {url}")
         src = fetch(url)
-    pokemon, moves, biomes, bosses = build(src)
+    pokemon, moves, biomes, bosses, rules = build(src)
     ids = [p["id"] for p in pokemon]
     assert len(ids) == len(set(ids)), "duplicate pokemon ids"
     OUT.mkdir(exist_ok=True)
-    for name, rows in (("pokemon", pokemon), ("moves", moves), ("biomes", biomes), ("bosses", bosses)):
+    for name, rows in (("pokemon", pokemon), ("moves", moves), ("biomes", biomes), ("bosses", bosses), ("rules", rules)):
         write(name, rows)
     chasm = build_chapter(src, pokemon)
     write("chasm", chasm)
-    write("names-en", english_names(pokemon, moves, biomes, [chasm["name"], chasm["leader"], chasm["first"]]))
+    write("names-en", english_names(pokemon, moves, biomes, [chasm["name"], chasm["leader"], chasm["first"],
+                                                             *(name for name, _ in rules["regions"])]))
     counts = {r: sum(p["rarity"] == r for p in pokemon) for r in ("common", "uncommon", "rare", "legendary")}
     print(f"{len(pokemon)} pokemon {counts}, {len(moves)} moves, {len(biomes)} biomes, {len(bosses)} bosses -> {OUT}")
 

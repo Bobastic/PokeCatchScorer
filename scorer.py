@@ -70,6 +70,7 @@ class Pokemon:
     rarity: str
     shiny_eligible: bool
     underground: bool = True  # Can be an underground opponent (game: fully evolved, non-baby, no forms).
+    tower: bool = True  # Can be a tower opponent: the same rule, with the tower's own dex cap.
 
     @property
     def legendary(self) -> bool:
@@ -452,9 +453,9 @@ def tower_pool(roster: list[Pokemon]) -> tuple[list[Pokemon], list[float]]:
     """Tower opponents with their appearance probability per fight.
 
     Each floor's theme is a uniformly random pair of the 18 types (weekly random pairing);
-    opponents are drawn uniformly from the pair's pool (underground-eligible species),
+    opponents are drawn uniformly from the pair's pool (the underground rule, tower dex cap),
     except every 10th floor, which draws from the pool's top 8 by stat total."""
-    eligible = [p for p in roster if p.underground and not p.legendary]
+    eligible = [p for p in roster if p.tower and not p.legendary]
     weights = {p.id: 0.0 for p in eligible}
     pairs = list(combinations(TYPE_CHART, 2))
     boss_share = 1 / TOWER_BOSS_EVERY

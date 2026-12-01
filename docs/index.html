@@ -295,8 +295,8 @@ const TYPE_COLORS = {
 };
 const STATUS_COLORS = { burn: "#f0703a", paralysis: "#e8c41c", poison: "#b65ad6", sleep: "#9aa3b5", freeze: "#6ad0f0", confusion: "#ff8fd0" };
 const RARITIES = ["common", "uncommon", "rare", "legendary"];
-// A boss's region is its species' home region (forms: dex = species × 100 + n).
-const REGIONS = [["Kanto", 151], ["Johto", 251], ["Hoenn", 386], ["Sinnoh", 493], ["Unys", 649]];
+// A boss's region is its species' home region (forms: dex = species × 100 + n): [name, last dex], from the game.
+const REGIONS = D.regions;
 const FIELDS = ["bosses", "biomes", "tower"];
 // Bosses and Underground tabs' first cards; cards per +/−; Tower and Overall cards.
 const TOP = 20, STEP = 10, LONG = 50;
@@ -314,7 +314,7 @@ const I18N = {
       Poison: "Poison", Ground: "Sol", Flying: "Vol", Psychic: "Psy", Bug: "Insecte", Rock: "Roche", Ghost: "Spectre",
       Dragon: "Dragon", Dark: "Ténèbres", Steel: "Acier", Fairy: "Fée" },
     rarities: { common: "Commun", uncommon: "Peu commun", rare: "Rare", legendary: "Légendaire" },
-    regions: { Kanto: "Kanto", Johto: "Johto", Hoenn: "Hoenn", Sinnoh: "Sinnoh", Unys: "Unys" },
+    regions: Object.fromEntries(REGIONS.map(([k]) => [k, k])),
     statusTag: { burn: "BRÛ", paralysis: "PAR", poison: "PSN", sleep: "SOM", freeze: "GEL", confusion: "CNF" },
     status: { burn: "brûlure", paralysis: "paralysie", poison: "poison", sleep: "sommeil", freeze: "gel", confusion: "confusion", tri: "brûlure, paralysie ou gel" },
     categories: { physical: "physique", special: "spéciale", status: "statut" },
@@ -399,7 +399,7 @@ const I18N = {
     grade: { o: "Offensive score", d: "Defensive score", s: "Speed" },
     types: Object.fromEntries(Object.keys(TYPE_COLORS).map(t => [t, t])),
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary" },
-    regions: { Kanto: "Kanto", Johto: "Johto", Hoenn: "Hoenn", Sinnoh: "Sinnoh", Unys: "Unova" },
+    regions: Object.fromEntries(REGIONS.map(([k]) => [k, D.en[k] ?? k])),
     statusTag: { burn: "BRN", paralysis: "PAR", poison: "PSN", sleep: "SLP", freeze: "FRZ", confusion: "CNF" },
     status: { burn: "burn", paralysis: "paralysis", poison: "poison", sleep: "sleep", freeze: "freeze", confusion: "confusion", tri: "burn, paralysis or freeze" },
     categories: { physical: "physical", special: "special", status: "status" },
@@ -509,7 +509,7 @@ function mean(list) {
 const value = (m, i) => { const ks = ["o", "d", "s"].filter(k => m[k]); return ks.reduce((a, k) => a + m[k][i], 0) / ks.length; };  // Mean of its grades.
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const bossMon = b => mons[byId[b.id]];
-const region = b => { const d = bossMon(b).dex, s = d > 1000 ? Math.floor(d / 100) : d; return REGIONS.find(([, max]) => s <= max)[0]; };
+const region = b => { const d = bossMon(b).dex, s = d > 1000 ? Math.floor(d / 100) : d; return (REGIONS.find(([, max]) => s <= max) ?? REGIONS.at(-1))[0]; };
 
 // list: the tab's bosses or biomes; grades: its {o, d, s}; score: each Pokémon's card score.
 const TABS = {

@@ -26,18 +26,14 @@ FOE_DAMAGE = 0.9  # Game: ENEMY_DAMAGE.trainer (underground fights are trainer n
 BAND = 50  # Floors sharing one cost table.
 POOL_TOP, POOL_SPECIALISTS = 40, 2  # Candidates: best on average, plus best per opponent.
 SEARCH_RUNS, FINAL_RUNS = 300, 2000
-# Game (team editor's keepOne): one form per FORMS group flagged single, base form included,
-# and TEAM_APART. scrape.py asserts both still match the bundle.
-SINGLE = {"deoxys", "rotom", "giratina", "shaymin", "arceus", "kyurem", "tornadus", "thundurus",
-          "landorus", "meloetta", "genesect"}
-APART = [("reshiram", {"kyurem", "kyurem-white"}), ("zekrom", {"kyurem", "kyurem-black"})]
 
 
-def clash(a: str, b: str) -> bool:
-    """Whether two Pokémon (ids) can't be in the same team."""
+def clash(a: str, b: str, rules: dict) -> bool:
+    """Whether two Pokémon (ids) can't be in the same team. rules (data/rules.json, from the game's
+    team editor): one form per `single` group, base form included, and the `apart` pairs."""
     group = a.split("-")[0]
-    return (group in SINGLE and group == b.split("-")[0]) or any(
-        x == r and y in apart for r, apart in APART for x, y in ((a, b), (b, a)))
+    return (group in rules["single"] and group == b.split("-")[0]) or any(
+        x == r and y in apart for r, apart in rules["apart"] for x, y in ((a, b), (b, a)))
 
 
 def stat_mult(floor: int) -> float:  # Game: Sa(), past the level-100 floor (101).
@@ -208,7 +204,8 @@ def prepare(biome_id: str) -> dict:
     for lo in range(START, FLOORS + 1, BAND):
         opp = foes(stat_mult(lo + BAND // 2))
         costs.append({m: [cost(roster[m], o) for o in opp] for m in pool})
-    clashes = {(a, b) for a in pool for b in pool if a != b and clash(roster[a].id, roster[b].id)}
+    rules = json.loads((Path(__file__).parent / "data" / "rules.json").read_text(encoding="utf-8"))
+    clashes = {(a, b) for a in pool for b in pool if a != b and clash(roster[a].id, roster[b].id, rules)}
     return {"id": biome_id, "types": types, "wild": len(wild), "pool": pool, "costs": costs, "clashes": clashes,
             "plan": runs(SEARCH_RUNS, len(wild), len(guards), seed=1),
             "final": runs(FINAL_RUNS, len(wild), len(guards), seed=2),
