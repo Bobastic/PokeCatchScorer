@@ -127,13 +127,14 @@ def load_data(directory: Path) -> GameData:
         if any(move_id not in moves for move_id in move_ids):
             raise ValueError(f"{pokemon_id}: unknown move id")
         underground = record.get("underground", True)
-        if not isinstance(underground, bool):
-            raise ValueError(f"{pokemon_id}: underground must be a boolean")
+        tower = record.get("tower", underground)
+        if not isinstance(underground, bool) or not isinstance(tower, bool):
+            raise ValueError(f"{pokemon_id}: underground and tower must be booleans")
         pokemon.append(Pokemon(pokemon_id, name,
                                _types(record.get("types"), pokemon_id, max_types=2),
                                level_100_stats(record.get("base_stats")),
                                tuple(moves[move_id] for move_id in move_ids),
-                               rarity, shiny_eligible, underground))
+                               rarity, shiny_eligible, underground, tower))
 
     biomes: dict[str, tuple[str, ...]] = {}
     guards: dict[str, tuple[Pokemon, ...]] = {}
