@@ -172,6 +172,8 @@ section { margin-bottom: 10px; }
 .ghost > header { padding: 5px 4px; }
 .ghost .spr { width: 40px; height: 40px; border-radius: 50%; background: var(--track); }
 .ghost ol { flex: 1; background: linear-gradient(transparent 10px, var(--track) 10px 22px, transparent 22px) 12px 2px / 70% 32px repeat-y; }
+/* A league trainer's team, under its header. */
+.foes { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; padding: 3px; border-bottom: 1px solid var(--line); }
 .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 8px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
 .teams.solo { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
 .teams.solo .team { width: calc(50% - 4px); justify-self: center; }
@@ -256,6 +258,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
       <button role="tab" data-tab="bosses" data-t="tabs.bosses"></button>
       <button role="tab" data-tab="biomes" data-t="tabs.biomes"></button>
       <button role="tab" data-tab="tower" data-t="tabs.tower"></button>
+      <button role="tab" data-tab="league" data-t="tabs.league"></button>
       <button role="tab" data-tab="chasm" data-t="tabs.chasm"></button>
     </nav>
     <span class="muted" id="built"></span>
@@ -307,8 +310,8 @@ const PHONE = matchMedia("(max-width: 640px)"), page = () => PHONE.matches ? 2 :
 const I18N = {
   fr: {
     locale: "fr-FR", pct: " %",
-    tabs: { overall: "Général", bosses: "Boss", biomes: "Souterrain", tower: "Tour", chasm: "Carry Grotte Cyclopéenne" },
-    short: { o: "OFF", d: "DÉF", s: "VIT", ko: "K.O.", bosses: "BOSS", biomes: "SOUT", tower: "TOUR" },
+    tabs: { overall: "Général", bosses: "Boss", biomes: "Souterrain", tower: "Tour", league: "Ligue", chasm: "Carry Grotte Cyclopéenne" },
+    short: { o: "OFF", d: "DÉF", s: "VIT", ko: "K.O.", solo: "SOLO", bosses: "BOSS", biomes: "SOUT", tower: "TOUR" },
     grade: { o: "Puissance offensive", d: "Puissance défensive", s: "Vitesse" },
     types: { Normal: "Normal", Fire: "Feu", Water: "Eau", Grass: "Plante", Electric: "Électrik", Ice: "Glace", Fighting: "Combat",
       Poison: "Poison", Ground: "Sol", Flying: "Vol", Psychic: "Psy", Bug: "Insecte", Rock: "Roche", Ghost: "Spectre",
@@ -331,7 +334,7 @@ const I18N = {
     },
     top: n => `Top ${n}`, more: n => `Afficher ${n} de plus`, less: n => `Afficher ${n} de moins`, empty: "Aucun Pokémon ne correspond à ces filtres.",
     score: "Score", shiny: "chromatique ×1,1", back: "← vue d'ensemble",
-    detail: { bosses: "Par boss", biomes: "Par biome" },
+    detail: { bosses: "Par boss", biomes: "Par biome", league: "Par dresseur" },
     best: "Meilleure équipe", bestTip: "Les 3 qui vont le plus loin ensemble dans ce biome, même s'ils sont dans l'équipe d'un autre biome",
     team: "Meilleures équipes (sans répétition)",
     teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour)",
@@ -342,6 +345,16 @@ const I18N = {
       tower: () => `${D.tower.opponents} adversaires possibles, pondérés par leur fréquence · un étage sur 10 est un étage de boss : l'un des 8 plus forts de ses types`,
       chasm: () => `un seul Pokémon de rang ${C.rank} · ${nf(C.opponents, 1)} adversaires en moyenne + les ${C.team.length} de ${C.leader} · ` +
         "tous considérés niveau 100, combats doubles et triples non comptés",
+      league: () => `moyenne sur les ${D.league.length} dresseurs de la Ligue élite 5, chacun affronté seul par un Pokémon de rang 5 · un seul légendaire par équipe en élite`,
+    },
+    leagueTip: "Ligue élite 5 : équipes niveau 100 de rang 5, PV et dégâts ×1,3 × la puissance du dresseur, soin avant chaque dresseur. " +
+      "Note = l'inverse de la part de ses PV que lui coûte toute l'équipe : sous 100 %, il la bat seul. Les combats sont en 1 contre 1, " +
+      "donc prenez le meilleur de chaque colonne : le jeu envoie celui qui a le meilleur type contre chaque adversaire.",
+    league: {
+      ctx: n => `contre ${n} · Ligue élite 5 · rang 5, seul`, label: "Solo", champion: "MAÎTRE",
+      desc: n => `La part de ses PV que lui coûte toute l'équipe de ${n}. Sous 100 %, il la bat seul.`,
+      hp: "PV perdus", solo: "il la bat seul", not: k => `il lui faudrait ${k} fois ses PV`, actions: "actions",
+      all: "ses attaques plus celles des adversaires", foes: "PV perdus par adversaire",
     },
     towerTip: "Le thème de chaque étage est une paire de types au hasard, et ses adversaires sont tirés parmi tous les Pokémon de l'un ou l'autre type. " +
       "Un Pokémon dont peu d'autres partagent le type apparaît donc plus souvent qu'un autre d'un type très fourni (une Fée plus qu'un Eau). " +
@@ -383,7 +396,7 @@ const I18N = {
     },
     fields: { ctx: "Score = moyenne des trois modes", click: "Cliquez sur un mode pour son détail." },
     mean: {
-      units: { bosses: ["boss", "boss"], biomes: ["biome", "biomes"] },
+      units: { bosses: ["boss", "boss"], biomes: ["biome", "biomes"], league: ["dresseur", "dresseurs"] },
       ctx: (n, many) => `Score = moyenne sur ${n} ${many}`,
       desc: one => `Sa note moyenne sur chaque ${one} : un Pokémon bon partout passe devant un spécialiste.`,
       best: many => `Meilleurs ${many}`, worst: many => `Pires ${many}`, click: "Cliquez sur un nom pour sa formule.",
@@ -394,8 +407,8 @@ const I18N = {
   },
   en: {
     locale: "en-GB", pct: "%",
-    tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", tower: "Tower", chasm: "Giant Chasm Carry" },
-    short: { o: "OFF", d: "DEF", s: "SPD", ko: "KO", bosses: "BOSS", biomes: "UNDER", tower: "TOWER" },
+    tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", tower: "Tower", league: "League", chasm: "Giant Chasm Carry" },
+    short: { o: "OFF", d: "DEF", s: "SPD", ko: "KO", solo: "SOLO", bosses: "BOSS", biomes: "UNDER", tower: "TOWER" },
     grade: { o: "Offensive score", d: "Defensive score", s: "Speed" },
     types: Object.fromEntries(Object.keys(TYPE_COLORS).map(t => [t, t])),
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary" },
@@ -416,7 +429,7 @@ const I18N = {
     },
     top: n => `Top ${n}`, more: n => `Show ${n} more`, less: n => `Show ${n} fewer`, empty: "No Pokémon match these filters.",
     score: "Score", shiny: "shiny ×1.1", back: "← overview",
-    detail: { bosses: "By boss", biomes: "By biome" },
+    detail: { bosses: "By boss", biomes: "By biome", league: "By trainer" },
     best: "Best team", bestTip: "The 3 that go deepest together in this biome, even if they're in another biome's team",
     team: "Best teams (no repeats)",
     teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day)",
@@ -427,6 +440,16 @@ const I18N = {
       tower: () => `${D.tower.opponents} possible opponents, weighted by how often each shows up · every 10th floor is a boss floor: one of the 8 strongest of its types`,
       chasm: () => `single rank ${C.rank} Pokémon · ${nf(C.opponents, 1)} opponents on average + ${C.leader}'s ${C.team.length} · ` +
         "everything treated as level 100, double and triple battles not counted",
+      league: () => `mean over all ${D.league.length} elite 5 League trainers, each fought solo by a rank 5 Pokémon · one legendary per team in elite`,
+    },
+    leagueTip: "Elite 5 League: level 100 teams at rank 5, HP and damage ×1.3 × the trainer's power, healed before each trainer. " +
+      "Grade = the inverse of the share of its HP the whole team costs it: under 100%, it wins alone. Fights are 1v1, " +
+      "so take the best of each column: the game sends whoever has the best type matchup against each opponent.",
+    league: {
+      ctx: n => `vs ${n} · elite 5 League · rank 5, solo`, label: "Solo", champion: "CHAMPION",
+      desc: n => `The share of its HP that ${n}'s whole team costs it. Under 100%, it wins alone.`,
+      hp: "HP lost", solo: "it wins alone", not: k => `it would need ${k} times its HP`, actions: "actions",
+      all: "its attacks plus the opponents'", foes: "HP lost per opponent",
     },
     towerTip: "Each floor's theme is a random pair of types, and its opponents are drawn from every Pokémon of either type. " +
       "So a Pokémon whose type few others share shows up more often than one in a crowded type (a Fairy more than a Water). " +
@@ -468,7 +491,7 @@ const I18N = {
     },
     fields: { ctx: "Score = mean of the three fields", click: "Click one for its breakdown." },
     mean: {
-      units: { bosses: ["boss", "bosses"], biomes: ["biome", "biomes"] },
+      units: { bosses: ["boss", "bosses"], biomes: ["biome", "biomes"], league: ["trainer", "trainers"] },
       ctx: (n, many) => `Score = mean over ${n} ${many}`,
       desc: one => `Its average grade over every ${one}, so a Pokémon that's good everywhere ranks above a specialist.`,
       best: many => `Best ${many}`, worst: many => `Worst ${many}`, click: "Click one for its formula.",
@@ -509,7 +532,7 @@ function mean(list) {
 const value = (m, i) => { const ks = ["o", "d", "s"].filter(k => m[k]); return ks.reduce((a, k) => a + m[k][i], 0) / ks.length; };  // Mean of its grades.
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const bossMon = b => mons[byId[b.id]];
-const region = b => { const d = bossMon(b).dex, s = d > 1000 ? Math.floor(d / 100) : d; return (REGIONS.find(([, max]) => s <= max) ?? REGIONS.at(-1))[0]; };
+const region = b => { if (b.region) return b.region; const d = bossMon(b).dex, s = d > 1000 ? Math.floor(d / 100) : d; return (REGIONS.find(([, max]) => s <= max) ?? REGIONS.at(-1))[0]; };
 
 // list: the tab's bosses or biomes; grades: its {o, d, s}; score: each Pokémon's card score.
 const TABS = {
@@ -517,15 +540,18 @@ const TABS = {
   bosses: { list: D.bosses, grades: mean(D.bosses), top: TOP },
   biomes: { list: D.biomes, grades: mean(D.biomes), top: TOP },
   tower: { list: [], grades: D.tower, top: LONG },
+  league: { list: D.league, grades: mean(D.league), top: TOP },  // Not in Overall either.
   chasm: { list: [], grades: C, top: LONG },  // Not in Overall: one niche run.
 };
-for (const f of [...FIELDS, "chasm"]) TABS[f].score = mons.map((_, i) => value(TABS[f].grades, i));
+for (const f of [...FIELDS, "league", "chasm"]) TABS[f].score = mons.map((_, i) => value(TABS[f].grades, i));
 TABS.overall.score = mons.map((_, i) => FIELDS.reduce((a, f) => a + TABS[f].score[i], 0) / FIELDS.length);
 // Column header, per boss or biome.
 const HEAD = {
   bosses: b => `${sprite(bossMon(b), 40)}<div class="nm"><h3>${esc(bossMon(b).name)}</h3>${chips(bossMon(b).types, "sm")}</div>`,
   biomes: b => `<div class="nm center"><h3>${esc(b.name)}</h3>${chips(b.types, "sm")}</div>`,
+  league: g => `<div class="nm center"><h3>${esc(g.name)}${g.champion ? ` <span class="badge">${T.league.champion}</span>` : ""}</h3>${chips(g.types, "sm")}</div>`,
 };
+const foes = m => m.team && state.tab === "league" ? `<div class="foes">${m.team.map(j => `<span title="${esc(mons[j].name)}">${sprite(mons[j], 28)}</span>`).join("")}</div>` : "";
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
 const state = { tab: "overall", region: REGIONS[0][0], page: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr" };
@@ -540,7 +566,7 @@ function readHash() {
 }
 function writeHash() {
   const h = new URLSearchParams({ tab: state.tab });
-  if (state.tab === "bosses") h.set("region", state.region);
+  if (state.tab === "bosses" || state.tab === "league") h.set("region", state.region);
   if (state.rarity.length) h.set("rarity", state.rarity);
   if (state.types.length) h.set("types", state.types);
   if (state.q) h.set("q", state.q);
@@ -549,7 +575,7 @@ function writeHash() {
 
 function row(m, i, r) {
   const p = mons[i], sts = state.tab === "bosses" ? m.x[i][2] : [];
-  const tip = [`#${r + 1} ${p.name}`, `${T.grade.o} ${nf(m.o[i])}`, `${T.grade.d} ${nf(m.d[i])}`, ...sts.map(j => "+" + D.moves[j])].join(" · ");
+  const tip = [`#${r + 1} ${p.name}`, ...["o", "d"].filter(k => m[k]).map(k => `${T.grade[k]} ${nf(m[k][i])}`), ...sts.map(j => "+" + D.moves[j])].join(" · ");
   return `<li data-i="${i}" data-r="${p.rarity}" title="${esc(tip)}">${sprite(p, 24)}<span class="who"><span class="name">${esc(p.name)}` +
     sts.map(j => statusBadge(D.mdata[j][3], D.moves[j])).join("") + `</span><span class="pill">${nf(value(m, i))}</span></span></li>`;
 }
@@ -564,10 +590,10 @@ const teams = m => teamBlock(m, T.best, T.bestTip, m.best?.length ? [m.best] : [
 function render() {
   const tab = TABS[state.tab], paged = tab.list.length > 0, n = state.n;
   // [label, bar class, values] per gauge.
-  const gauges = tab.grades ? ["o", "d", "s"].filter(k => tab.grades[k]).map(k => [T.short[state.tab === "chasm" ? "ko" : k], k, tab.grades[k]])
+  const gauges = tab.grades ? ["o", "d", "s"].filter(k => tab.grades[k]).map(k => [T.short[{ chasm: "ko", league: "solo" }[state.tab] || k], k, tab.grades[k]])
     : FIELDS.map(f => [T.short[f], "f-" + f, TABS[f].score]);
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
-  $("regions").hidden = state.tab !== "bosses";
+  $("regions").hidden = state.tab !== "bosses" && state.tab !== "league";
   $("regions").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.region));
   $("rarity").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.rarity.includes(b.dataset.v)));
   $("types").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.types.includes(b.dataset.v)));
@@ -583,7 +609,7 @@ function render() {
   const shown = ids.slice().sort((a, b) => tab.score[b] - tab.score[a]);
   $("overall-title").textContent = T.top(Math.min(n, shown.length));
   $("overall-sub").textContent = T.sub[state.tab]();
-  const tip = { tower: T.towerTip, chasm: T.chasmTip }[state.tab] || "";
+  const tip = { tower: T.towerTip, chasm: T.chasmTip, league: T.leagueTip }[state.tab] || "";
   $("overall-sub").title = tip;
   $("overall-sub").classList.toggle("help", !!tip);
   $("rows").innerHTML = shown.slice(0, n).map((i, r) => {
@@ -613,7 +639,7 @@ function render() {
   $("detail-sec").hidden = !paged;
   if (!paged) return writeHash();
   $("detail-title").textContent = T.detail[state.tab];
-  const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => state.tab !== "bosses" || region(m) === state.region);
+  const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => state.tab === "biomes" || region(m) === state.region);
   const per = page(), pages = Math.ceil(fights.length / per);
   state.page = Math.max(0, Math.min(state.page, pages - 1));
   $("pager").hidden = pages < 2;
@@ -622,7 +648,7 @@ function render() {
   const cols = ids.length ? fights.slice(state.page * per, (state.page + 1) * per) : [];
   ranked = Object.fromEntries(cols.map(([m, mi]) => [mi, rank(m, ids)]));
   $("detail").innerHTML = cols.map(([m, mi]) =>
-    `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${teams(m)}<ol>` +
+    `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${foes(m)}${teams(m)}<ol>` +
     rows(m, mi, 0) + `</ol></article>`).join("") +
     // A short last page (Kanto has 5 bosses) ends with skeleton columns, not a gap.
     `<article class="box ghost" aria-hidden="true"><header><span class="spr"></span></header><ol></ol></article>`.repeat(cols.length && per - cols.length);
@@ -733,6 +759,19 @@ function chasmBody(i) {
   };
 }
 
+// League tab: the share of its HP each trainer's team costs it.
+function leagueBody(m, i) {
+  const [actions, costs] = m.x[i], total = costs.reduce((a, c) => a + c, 0), t = T.league, k = T.tok, name = esc(m.name);
+  const per = `<div class="mini"><span class="lbl">${t.foes}</span>` + m.team.map((j, n) =>
+    `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}</span><b>${pct(costs[n])}</b>`).join("") + `</div>`;
+  return {
+    ctx: t.ctx(name),
+    body: block(t.label, t.desc(name), "o", m.o[i], `x = 1 / ${tok(0, t.hp)}`,
+      [[0, t.hp, pct(total), total < 1 ? t.solo : t.not(nf(total, 1))], [1, k.actions, nf(actions, 1), t.all]],
+      nf(1 / total, 2), nf(m.med[0], 2), per),
+  };
+}
+
 // Overall tab: the three field scores; each opens that tab's breakdown.
 function fieldsBody(i) {
   return {
@@ -781,6 +820,7 @@ function openDetail(i, mi) {
     : state.tab === "overall" ? fieldsBody(i)
     : mi == null ? meanBody(tab, i)
     : state.tab === "bosses" ? bossBody(tab.list[mi], i)
+    : state.tab === "league" ? leagueBody(tab.list[mi], i)
     : poolBody(tab.list[mi], i, T.pool.biomeCtx(esc(tab.list[mi].name), K.fights + 1), T.pool.inBiome);
   const back = mi != null && tab.list.length;
   $("dlg").innerHTML = `<div class="dlg-head" data-r="${p.rarity}">${sprite(p, 56)}<div><h2>${esc(p.name)} ${chips(p.types)}</h2>` +
@@ -823,7 +863,7 @@ $("dlg").onclick = e => {
 };
 
 // Language: UI strings come from T; data names are swapped in place, so every view follows.
-const FR = { mons: mons.map(p => p.name), moves: [...D.moves], biomes: D.biomes.map(b => b.name), chasm: [C.name, C.leader, C.first] };
+const FR = { mons: mons.map(p => p.name), moves: [...D.moves], biomes: D.biomes.map(b => b.name), league: D.league.map(g => g.name), chasm: [C.name, C.leader, C.first] };
 function applyLang() {
   T = I18N[state.lang];
   document.documentElement.lang = state.lang;
@@ -831,6 +871,7 @@ function applyLang() {
   mons.forEach((p, i) => p.name = name(FR.mons[i]));
   D.moves = FR.moves.map(name);
   D.biomes.forEach((b, i) => b.name = name(FR.biomes[i]));
+  D.league.forEach((g, i) => g.name = name(FR.league[i]));
   [C.name, C.leader, C.first] = FR.chasm.map(name);
   for (const el of document.querySelectorAll("[data-t]")) el.textContent = lookup(el.dataset.t);
   for (const el of document.querySelectorAll("[data-tip]")) el.title = el.ariaLabel = lookup(el.dataset.tip);

@@ -500,7 +500,9 @@ def tower_scores(candidate: Pokemon, opponents: list[Pokemon],
 
 CARRY_RANK = RANK_MAX  # Chapter tab: a rank-5 carry, every stat x1.15^5 (game: UNDERGROUND.RANK_STAT).
 HIT_SAMPLES, HIT_MAX = 4000, 40
-GYM_HP_MULT = 1.3  # Game: GYM_HP_MULT x the gym's power (full 6-member team: no small-team bonus).
+GYM_HP_MULT = 1.3  # Game: GYM_HP_MULT x the gym's power x (6 / team size) ** GYM_TEAM_EXP.
+GYM_TEAM_EXP = 0.7
+GYM_DAMAGE = 1.3  # Game: GYM_DAMAGE x the gym's power, a leader's damage (league fights).
 CHAPTER_FOE_DAMAGE = 0.9  # Game: ENEMY_DAMAGE.trainer.
 WIPE_ACTIONS = 15  # Estimate: the other five falling (about 3 actions each) once the carry is down.
 
@@ -527,18 +529,19 @@ def hits_to_ko(share: float) -> float:
     return sum(bisect_left(s, need) / HIT_SAMPLES for s in sums)  # Sum of P(not KO after j hits).
 
 
-def chapter_time(candidate: Pokemon, opponents: list[Pokemon]) -> list[tuple[float, float]]:
+def chapter_time(candidate: Pokemon, opponents: list[Pokemon], foe_damage: float = CHAPTER_FOE_DAMAGE,
+                 resist: float = 1.0) -> list[tuple[float, float]]:
     """Per opponent, solo for a rank-5 carry: mean actions to beat it (the carry's turns plus the
     opponent's) and the share of the carry's HP it takes. Hits to KO over accuracy, turns lost to
     status moves and to the opponent's statuses (taken()), and the opponent skips the last round
-    when the carry is faster."""
+    when the carry is faster. resist multiplies the carry's status chances (elite foes)."""
     carry = replace(candidate, stats=candidate.stats.scaled(RANK_STAT ** CARRY_RANK))
     own, hp = carry.combat_stats().speed, battle_hp(carry, candidate=True)
     out = []
     for o in opponents:
         best, dealt = best_attack(carry, o, defender_candidate=False)
         if best:
-            _, rates = status_rates(carry, o, best)
+            _, rates = status_rates(carry, o, best, resist)
             turns = hits_to_ko(dealt / best.accuracy / battle_hp(o)) / best.accuracy / (1 - rates(0, 0)[0])
         else:
             turns = inf
@@ -547,7 +550,7 @@ def chapter_time(candidate: Pokemon, opponents: list[Pokemon]) -> list[tuple[flo
         theirs = o.combat_stats(candidate=False).speed
         first = 1 if own > theirs else 0.5 if own == theirs else 0
         # ponytail: trainer damage (x0.9) for everyone; wild opponents hit x0.85.
-        out.append((2 * turns - first, ((turns - first) * CHAPTER_FOE_DAMAGE * hit + turns * status) / hp))
+        out.append((2 * turns - first, ((turns - first) * foe_damage * hit + turns * status) / hp))
     return out
 
 

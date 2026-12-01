@@ -3,7 +3,7 @@
   uv run rank.py boss mewtwo [--rarity rare] [--type Flying] [--top 15]
   uv run rank.py biome dark --rarity uncommon
   uv run rank.py tower --type Steel --sort speed
-Grades are normalized against the whole roster before filtering (see README).
+Grades are normalized against the whole roster before filtering (see notes/scoring.md).
 """
 
 import argparse

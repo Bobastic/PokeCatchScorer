@@ -1,6 +1,6 @@
 [project]
 name = "PokeCatchScorer"
-version = "0.6.0"
+version = "0.7.0"
 description = "Offensive and defensive rankings of PokeCatch Pokémon for bosses, the underground and the Battle Tower"
 readme = "README.md"
 requires-python = ">=3.14"

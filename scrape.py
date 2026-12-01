@@ -631,6 +631,37 @@ def build_chapter(src: str, pokemon: list[dict]) -> dict:
             "team": [[by_dex[d], lv] for d, lv in gym["team"]], "extra": extra}
 
 
+def build_league(src: str, pokemon: list[dict]) -> list[dict]:
+    """The elite league (hs()): every league chapter's gym, in story order, its team at MAX_LEVEL
+    and ranked up to the tier; power x ELITE.LEAGUE.POWER[5]. A heal precedes each one."""
+    cfg_at = src.index("a.CONFIG={")
+    elite = literal_after(src, ",ELITE:", cfg_at)
+    assert (literal_after(src, ",GYM_HP_MULT:", cfg_at), literal_after(src, ",GYM_DAMAGE:", cfg_at),
+            literal_after(src, ",GYM_TEAM_EXP:", cfg_at)) == (1.3, 1.3, 0.7), "gym rules changed: update scorer.py"
+    regions = regions_of(src)
+    by_dex = {}
+    for p in pokemon:
+        by_dex.setdefault(p["dex"], p["id"])
+    out = []
+    for m in re.finditer(r'\{name:"[^"]*",[^{}]*?league:!0,', src):  # CHAPTERS: parse each league chapter alone.
+        try:
+            chapter = literal_after(src, "", m.start())
+        except ValueError as e:  # A new region's chapter the parser can't read: skip it, don't block the update.
+            warn(f"league: skipped an unreadable chapter ({e})")
+            continue
+        reg = chapter.get("reg", regions[0]["key"])  # Kanto chapters have no reg.
+        region = next((r["name"] for r in regions if r["key"] == reg), None)
+        for gym in (s for s in chapter["steps"] if s["kind"] == "gym"):
+            team = [by_dex.get(d) for d, _ in gym["team"]]
+            if region is None or None in team or gym.get("double"):
+                warn(f"league: skipped {gym['leader']} ({reg}): unknown region or species, or a double battle")
+                continue
+            out.append({"region": region, "leader": gym["leader"], "type": gym["type"].capitalize(),
+                        "champion": bool(gym.get("champion")), "team": team,
+                        "power": gym.get("power", 1) * elite["LEAGUE"]["POWER"]["5"]})
+    return out
+
+
 def english_names(pokemon: list[dict], moves: list[dict], biomes: list[dict], places: list[str]) -> dict[str, str]:
     """French -> English display names from the game's English pack (web page language toggle)."""
     src = fetch(re.search(r'en:\["(https://[^"]+/lang-en\.[0-9a-f]+\.js)"\]', fetch(BOOT_URL)).group(1))
@@ -672,7 +703,10 @@ def main():
         write(name, rows)
     chasm = build_chapter(src, pokemon)
     write("chasm", chasm)
+    league = build_league(src, pokemon)
+    write("league", league)
     write("names-en", english_names(pokemon, moves, biomes, [chasm["name"], chasm["leader"], chasm["first"],
+                                                             *(g["leader"] for g in league),
                                                              *(name for name, _ in rules["regions"])]))
     counts = {r: sum(p["rarity"] == r for p in pokemon) for r in ("common", "uncommon", "rare", "legendary")}
     print(f"{len(pokemon)} pokemon {counts}, {len(moves)} moves, {len(biomes)} biomes, {len(bosses)} bosses -> {OUT}")

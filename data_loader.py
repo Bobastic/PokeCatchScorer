@@ -69,7 +69,7 @@ def _number(value: object, label: str, *, zero_allowed: bool = False) -> float:
 
 
 def level_100_stats(base_stats: object) -> Stats:
-    """The game's level-100 stats: HP 2·base + 110, others 2·base + 5 (README)."""
+    """The game's level-100 stats: HP 2·base + 110, others 2·base + 5 (notes/game-rules.md)."""
     if not isinstance(base_stats, dict) or set(base_stats) != set(STAT_NAMES):
         raise ValueError("base_stats: expected exactly HP/Attack/Defense/SpA/SpD/Speed")
     values = [_number(base_stats[key], f"base_stats.{key}") for key in STAT_NAMES]

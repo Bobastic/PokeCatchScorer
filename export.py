@@ -119,6 +119,21 @@ def main() -> None:
              "opponents": round(sum(n for _, n in fights), 1), "team": [index[pid] for pid, _ in ch["team"]],
              "o": [round(g, 1) for g in sc._normalize(speeds)], "med": [sig(sc.roster_median(speeds))], "x": rows}
 
+    # League tab (scrape.py: data/league.json): each elite-league fight (tier 5: foes at rank 5)
+    # soloed by a rank-5 Pokémon, healed before each. x = share of its HP the whole team takes.
+    league = []
+    for g in json.loads((ROOT / "data" / "league.json").read_text(encoding="utf-8")):
+        hp = sc.GYM_HP_MULT * g["power"] * max(1, sc.BOSS_TEAM / len(g["team"])) ** sc.GYM_TEAM_EXP
+        team = [replace(o, stats=replace(s := o.stats.scaled(sc.RANK_STAT ** sc.RANK_MAX), hp=s.hp * hp))
+                for o in (roster[index[pid]] for pid in g["team"])]
+        rows = [sc.chapter_time(c, team, sc.GYM_DAMAGE * g["power"], sc.ELITE_RESIST) for c in roster]
+        solo = [1 / sum(cost for _, cost in t) if any(cost for _, cost in t) else sc.inf for t in rows]
+        league.append({"region": g["region"], "name": g["leader"], "types": [g["type"]], "champion": g["champion"],
+                       "team": [index[pid] for pid in g["team"]], "o": [round(x, 1) for x in sc._normalize(solo)],
+                       "med": [sig(sc.roster_median(solo))],
+                       # [actions, [share of its HP each foe takes]]
+                       "x": [[round(sum(a for a, _ in t), 1), [float(f"{cost:.3g}") for _, cost in t]] for t in rows]})
+
     payload = {
         "built": date.today().isoformat(),
         "version": tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"],
@@ -139,9 +154,10 @@ def main() -> None:
         # Attacking type: [super-effective targets, resisted targets, immune targets], for the type chip popup.
         "chart": {a: [sorted(g) for g in groups] for a, groups in sc.TYPE_CHART.items()},
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
-        "bosses": bosses, "biomes": biomes, "tower": tower, "chasm": chasm,
+        "bosses": bosses, "biomes": biomes, "tower": tower, "chasm": chasm, "league": league,
         # Boss region tags: [name, last dex], the game's regions that have bosses (forms: dex = species x 100 + n).
-        "regions": [[name, hi] for k, (name, hi) in enumerate(regions) if any(
+        # League fights carry their region's name.
+        "regions": [[name, hi] for k, (name, hi) in enumerate(regions) if any(g["region"] == name for g in league) or any(
             (regions[k - 1][1] if k else 0) < (d if d < 1000 else d // 100) <= hi for d in (raw[b["id"]]["dex"] for b in bosses))],
     }
     out = ROOT / "docs" / "scores.js"
