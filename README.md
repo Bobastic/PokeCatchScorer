@@ -7,7 +7,7 @@ Which Pokémon to use where in PokeCatch: rankings for legendary boss fights, th
 ## Reading the page
 
 - Every grade is 0–200 against every Pokémon in the same fight: 100 is the median, 150 twice as good, 50 half as good. Filters (rarity, type, search) never change grades.
-- **Bosses**, **Underground** and **League** show a top 20 (the mean over every boss, biome or trainer), then a full ranking per boss, biome or trainer. **Tower** and **Overall** (the mean of Bosses, Underground and Tower) are single rankings.
+- **Bosses**, **Underground** and **League** show a top 20 (the mean over every boss, biome or trainer), then a full ranking per boss, biome or trainer. **Tower** and **Overall** (the mean of the modes you tick, Bosses, Underground and Tower by default) are single rankings.
 - **League**: one column per Elite Four member and champion, ranking who beats that trainer's whole team alone at rank 5. Take the best of each column you own; only one legendary per elite team.
 - Click a Pokémon for its stats, moves and the formula behind each grade. The view is kept in the URL, so it can be bookmarked.
 
