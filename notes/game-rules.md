@@ -22,7 +22,7 @@ Verified in the game code (build `355cbfe644`, 2026-11-30) unless marked *(playe
 - 649 species (Gen 1–5) plus forms (Rotom ×5, Deoxys, Giratina-O, Shaymin-S, Arceus ×16, Kyurem B/W, Therians, Meloetta-P, Genesect ×4, Wormadam, Gastrodon, Deerling/Sawsbuck, Castform). Ditto (Transform only) and the event-only `unique` Pikachu are skipped.
 - Everything is compared at level 100 and rank 0. Stats: `HP = ⌊2·base·L/100⌋ + L + 10`, `other = ⌊2·base·L/100⌋ + 5`, so `2·base + 110` / `2·base + 5` at level 100. Rank-ups multiply stats by 1.15 per rank (not modeled for candidates).
 - Battle HP is the HP stat × `min(2.5, 1 + 1.5·L/100)` (×2.5 at level 100), ×1.1 outside legendary zones.
-- Shiny: ×1.1 on every stat. Candidates are scored as shiny when eligible; opponents never are. Spiritomb and all Rotom forms can never be shiny *(player)*, and neither can legendaries. Porygon and Maractus shinies come from the game corner *(player)*.
+- Shiny: ×1.1 on every stat. Candidates are scored as shiny when eligible; opponents never are. Legendaries can never be shiny; since the December 2026 update every other species can *(player)*. Porygon and Maractus shinies come from the game corner *(player)*.
 - Rarity is computed, not stored: capture rate (≤45 rare, ≤120 uncommon), evolution stage, base-stat total (≥500 rare, ≥450 uncommon), a `TIER_MIN` override list and inheritance from the pre-evolution; spot-checked in game *(player)*. Mythicals count as legendary. Rarity and type are **filters**, not score multipliers.
 
 **Moves and damage**

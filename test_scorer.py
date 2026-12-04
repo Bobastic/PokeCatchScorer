@@ -151,15 +151,9 @@ class ScoringTests(unittest.TestCase):
     def test_shiny_bonus_is_only_for_eligible_candidates(self):
         plain = pokemon("Plain", ("Normal",), ())
         legendary = pokemon("Legendary", ("Normal",), (), legendary=True)
-        rotom = pokemon("Rotom", ("Electric", "Ghost"), (), shiny_eligible=False)
-        spiritomb = pokemon("Spiritomb", ("Ghost", "Dark"), (), shiny_eligible=False)
         self.assertAlmostEqual(plain.combat_stats().hp, 220)
         self.assertEqual(plain.combat_stats(candidate=False).hp, 200)
         self.assertEqual(legendary.combat_stats().hp, 200)
-        self.assertEqual(rotom.combat_stats().hp, 200)
-        self.assertEqual(spiritomb.combat_stats().hp, 200)
-        self.assertTrue(eligible_underground(rotom, ("Ghost",)))
-        self.assertTrue(eligible_underground(spiritomb, ("Dark",)))
         self.assertAlmostEqual(plain.combat_stats().speed, 110)
 
     def test_boss_damage_per_round_follows_the_game_estimate(self):

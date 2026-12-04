@@ -18,7 +18,6 @@ from scorer import TYPE_CHART, effectiveness
 
 BOOT_URL = "https://pokecatch-online.pages.dev/boot.js"
 OUT = Path(__file__).parent / "data"
-SHINY_LOCKED_BASES = {442, 479}  # Spiritomb, Rotom (+ its forms): confirmed by the user, not in the code.
 
 
 def warn(msg: str):  # A GitHub Actions annotation in CI, so it shows on the run's page.
@@ -460,7 +459,6 @@ def build(src: str):
             continue
         used.update(mv, st)
         rarity = cfg["TIERS"][t]["key"]
-        base = p.get("num", p["id"])
         out_pokemon.append({
             "id": p["key"], "name": p["name"], "dex": p["id"],
             "types": [x.capitalize() for x in p["types"]],
@@ -468,7 +466,7 @@ def build(src: str):
                            "defense": p["stats"]["def"], "special_attack": p["stats"]["spa"],
                            "special_defense": p["stats"]["spd"], "speed": p["stats"]["spe"]},
             "rarity": rarity,
-            "shiny_eligible": rarity != "legendary" and base not in SHINY_LOCKED_BASES,
+            "shiny_eligible": rarity != "legendary",
             # Underground B(): ids within completed regions (so never forms), not
             # legendary/mythical/baby/unique, and fully evolved within them. The tower caps lower.
             "underground": pool_member(p, rarity, underground_max),
