@@ -641,6 +641,9 @@ def build(src: str):
 
     ug = cfg["UNDERGROUND"]
     assert (ug["GUARD_EVERY"], ug["GUARD_MULT"]) == (10, 2), "guard rules changed: update scorer.py"
+    assert (ug["CAMP"], ug["FOE_RANKS"], ug["EXTRA_FIGHTS"]) == (
+        0.17, {"FROM": 100, "EVERY": 50, "AFTER": 0.01}, {"FROM": 250, "TO": 400, "MAX": 2}) and 150 in ug["START_FLOORS"], \
+        "underground rules changed: update teams.py"
     candy = cfg["CANDY_RUN"]
     assert ([candy[k] for k in ("TEAM", "SIZE", "STEP", "CAMP", "CURVE", "RANK_FROM", "RANK_EVERY", "OVER_AFTER")]
             == [6, 6, 5, 5, [[1, 80], [56, 100]], 60, 5, 0.04] and cfg["LEVEL_GAP"] == 1.06), "Candy Factory rules changed: update teams.py"

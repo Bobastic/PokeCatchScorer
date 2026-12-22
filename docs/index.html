@@ -218,7 +218,7 @@ section { margin-bottom: 10px; }
 .team > span { display: flex; justify-content: center; overflow: hidden; border-radius: var(--rad-1); background: var(--panel); box-shadow: inset 0 -2px 0 var(--c); }
 .team > span:hover { background: var(--hover); }
 /* A non-shiny twin. */
-.team > .plain { position: relative; }
+.plain { position: relative; }
 .plain > svg { position: absolute; top: 0; right: 0; width: 15px; height: 15px; border-radius: var(--rad-1); background: var(--panel); fill: var(--gold); stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
 .plain > svg .gap { stroke: var(--panel); stroke-width: 3.5; }
 .who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 4px; line-height: 14px; font-size: var(--fs-3); }
@@ -250,6 +250,24 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
 .mini { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: center; font-size: var(--fs-4); margin-top: 6px; }
 .mini .lbl { grid-column: 1 / -1; margin-top: 6px; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
 .dlg-foot { padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
+
+/* Team builder. */
+#build[open] { display: flex; flex-direction: column; height: calc(100vh - 32px); }
+.slots { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 6px; padding: 12px 16px 8px; }
+.slots > * { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 76px; padding: 2px; background: var(--track);
+  border: 1px solid var(--line); border-bottom: 3px solid var(--c, var(--line)); border-radius: var(--rad-2); }
+.slots > button:hover { background: var(--hover); border-color: var(--accent); }
+.slots .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
+.build-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; }
+.build-bar .search { flex: 1 1 140px; margin: 0; }
+.build-head { padding: 0 16px 4px; text-align: right; }
+.picks { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); }
+.picks > button { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 16px 0 10px; border: 0; border-left: 3px solid var(--c); text-align: left; font-size: var(--fs-4); }
+.picks > button:hover { background: var(--hover); }
+.picks .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picks b { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--bar-s); }
+.build-open { width: 100%; padding: 5px 4px; border: 0; border-bottom: 1px solid var(--line); font-size: var(--fs-3); font-weight: 600; color: var(--accent); }
+.build-open:hover { background: var(--hover); }
 
 @media (max-width: 1100px) { .portraits { grid-template-columns: repeat(5, 1fr); } }
 /* Phone (same breakpoint as PHONE): the page scrolls; tag rows and the top strip scroll sideways, edge to edge. */
@@ -325,6 +343,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
   </section>
 </div>
 <dialog id="dlg"></dialog>
+<dialog id="build"></dialog>
 <div class="tt" id="tt" popover="manual"></div>
 <script src="scores.js"></script>
 <script>
@@ -386,6 +405,12 @@ const I18N = {
     detail: { bosses: "Par boss", raids: "Par raid", biomes: "Par biome", candy: "Par type du jour", league: "Par dresseur" },
     best: "Meilleure équipe", bestTip: { biomes: "Les 3 qui vont le plus loin ensemble dans ce biome, même s'ils sont dans l'équipe d'un autre biome",
       candy: "Les 6 qui montent le plus haut ensemble contre ce type : une seule Méga, autant de légendaires que voulu" },
+    build: { open: "Composer une équipe", title: "Composer une équipe", start: k => `Équipe ${k}`, startTip: "Partir de cette équipe, puis remplacer ceux que vous n'avez pas", clear: "Vider", search: "Chercher un Pokémon…", remove: n => `Retirer ${n}`, slot: "Place libre",
+      floor: f => `Étage atteint : ≈ ${f}`, first: "Choisissez un Pokémon que vous avez : le classement montre ensuite avec qui l'équipe va le plus loin.",
+      firstCol: "Score seul", nextCol: "Étage atteint avec lui", more: "Ajoutez-en un deuxième pour estimer l'étage.", full: "Équipe complète : retirez un Pokémon pour voir par qui le remplacer.",
+      swaps: "Équipe complète. Échanges qui vont plus loin :", done: "Équipe complète : aucun échange ne va plus loin.", swap: n => `À la place de ${n}`,
+      note: { candy: "Estimation sur des montées simulées : équipe de rang 5, chromatiques, combats en 1 contre 1. Une seule Méga par équipe.",
+        biomes: "Estimation sur des descentes simulées depuis l'étage 150 : équipe de rang 5, chromatique. Un passage par jour : un Pokémon déjà dans l'équipe d'un autre biome n'est proposé qu'en non chromatique (étoile barrée). Une seule Méga par équipe." } },
     team: "Meilleures équipes (sans répétition)",
     teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour), une seule Méga par équipe. Un chromatique et le même non chromatique (étoile barrée) comptent comme deux Pokémon",
     sub: {
@@ -498,6 +523,12 @@ const I18N = {
     detail: { bosses: "By boss", raids: "By raid", biomes: "By biome", candy: "By type of the day", league: "By trainer" },
     best: "Best team", bestTip: { biomes: "The 3 that go deepest together in this biome, even if they're in another biome's team",
       candy: "The 6 that climb highest together against this type: one Mega, any number of legendaries" },
+    build: { open: "Build a team", title: "Team builder", start: k => `Team ${k}`, startTip: "Start from this team, then replace those you don't have", clear: "Clear", search: "Search a Pokémon…", remove: n => `Remove ${n}`, slot: "Empty slot",
+      floor: f => `Floor reached: ≈ ${f}`, first: "Pick a Pokémon you have: the ranking then shows who takes the team furthest.",
+      firstCol: "Solo score", nextCol: "Floor reached with it", more: "Add a second one to estimate the floor.", full: "Team complete: remove a Pokémon to see who could replace it.",
+      swaps: "Team complete. Swaps that go further:", done: "Team complete: no swap goes further.", swap: n => `Instead of ${n}`,
+      note: { candy: "Estimated from simulated climbs: rank 5 team, shinies, every fight 1v1. One Mega per team.",
+        biomes: "Estimated from simulated runs from floor 150: rank 5 team, shinies. One run a day: a Pokémon already in another biome's team is only offered non-shiny (crossed-out star). One Mega per team." } },
     team: "Best teams (no repeats)",
     teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day), one Mega per team. A shiny and the same Pokémon non-shiny (crossed-out star) count as two",
     sub: {
@@ -669,7 +700,7 @@ const HEAD = {
 const foes = m => m.team && state.tab === "league" ? `<div class="foes">${m.team.map(j => `<span title="${esc(mons[j].name)}">${sprite(mons[j], 28)}</span>`).join("")}</div>` : "";
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
-const state = { tab: "overall", region: REGIONS[0][0], page: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr", fields: DEF_FIELDS, agg: "mean", cuts: { ...DEF_CUTS } };
+const state = { tab: "overall", region: REGIONS[0][0], page: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr", fields: DEF_FIELDS, agg: "mean", cuts: { ...DEF_CUTS }, build: "", teams: {} };  // build: the biome or type whose team builder is open; teams: see slot().
 const readFields = s => FIELDS.filter(f => (s || "").split(",").includes(f));
 function readCuts(get) {  // "8", or "4,8" for the Tower; anything invalid is ignored.
   for (const f in DEF_CUTS) {
@@ -689,6 +720,12 @@ function readHash() {
   if (AGG[h.get("agg")]) state.agg = h.get("agg");
   readCuts(k => h.get(k));
   if (readFields(h.get("fields")).length) state.fields = readFields(h.get("fields"));
+  try { for (const k in builds) state.teams[slot(k)] ??= readTeam(k, localStorage.getItem(slot(k) + "-team")); } catch {}
+  const b = h.get("build");
+  if (Object.hasOwn(builds, b)) {
+    Object.assign(state, { tab: B.biomes[b] ? "biomes" : "candy", build: b });
+    state.teams[slot(b)] = readTeam(b, h.get("team"));
+  }
 }
 // The sliders off their default, among those that change this tab's scores.
 const rebalanced = () => Object.keys(DEF_CUTS).filter(f => state.cuts[f].join() !== DEF_CUTS[f].join() && (state.tab === f || state.tab === "overall" && state.fields.includes(f)));
@@ -701,6 +738,7 @@ function writeHash() {
   if (state.tab === "overall" && state.fields.join() !== DEF_FIELDS.join()) h.set("fields", state.fields);
   if (isMax()) h.set("agg", "max");
   for (const f of rebalanced()) h.set("cut-" + f, state.cuts[f]);
+  if (state.build) { h.set("build", state.build); h.set("team", (state.teams[slot(state.build)] || []).map(ref)); }
   history.replaceState(null, "", "#" + h.toString().replace(/%2C/g, ","));
 }
 
@@ -805,7 +843,7 @@ function render() {
   const cols = ids.length ? fights.slice(state.page * per, (state.page + 1) * per) : [];
   ranked = Object.fromEntries(cols.map(([m, mi]) => [mi, rank(m, ids)]));
   $("detail").innerHTML = cols.map(([m, mi]) =>
-    `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${foes(m)}${teams(m)}<ol>` +
+    `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${foes(m)}${teams(m)}${builds[m.id || m.types?.[0]] === m ? `<button class="build-open" data-build="${m.id || m.types[0]}">${T.build.open}</button>` : ""}<ol>` +
     rows(m, mi, 0) + `</ol></article>`).join("") +
     // A short last page (Kanto has 5 bosses) ends with skeleton columns, not a gap.
     `<article class="box ghost" aria-hidden="true"><header><span class="spr"></span></header><ol></ol></article>`.repeat(cols.length && per - cols.length);
@@ -1041,6 +1079,8 @@ document.addEventListener("mouseover", e => {
 });
 $("rows").onclick = e => { const r = e.target.closest("[data-i]"); if (r) openDetail(+r.dataset.i, null); };
 $("detail").onclick = e => {
+  const b = e.target.closest("[data-build]");
+  if (b) return openBuild(b.dataset.build);
   const r = e.target.closest("[data-i]");
   if (r) openDetail(+r.dataset.i, +r.closest("[data-m]").dataset.m);
 };
@@ -1052,6 +1092,156 @@ $("dlg").onclick = e => {
   if (f) { set({ tab: f.dataset.tab, page: 0 }); return openDetail(+dlg.dataset.i, null); }
   const m = e.target.closest(".mini [data-m]");
   if (m) openDetail(+dlg.dataset.i, +m.dataset.m);
+};
+
+// Team builders (Underground, Factory): the runs of teams.py (depth), played here on one cost table (export.py: team_builder).
+// A key names a builder: a biome's id, or a Factory type. A team is a list of Pokémon indexes, ~i for i's non-shiny twin.
+const B = D.build, RUNS = 200, NONE = 65535;
+const builds = Object.fromEntries([...D.biomes, ...D.candy].map(m => [m.id || m.types[0], m]));
+const sizeOf = key => B.biomes[key] ? 3 : B.size;
+const slot = key => B.biomes[key] ? key : "candy";  // Each biome has its own team; every type of the day shares one.
+const mon = j => mons[j < 0 ? ~j : j], ref = j => (j < 0 ? "~" : "") + mon(j).id;
+const clash = (a, b) => {  // teams.py: clash.
+  const { mega, single, apart } = B.rules, [x, y] = [mon(a).id, mon(b).id], g = x.split("-")[0];
+  if (mega.includes(x) || mega.includes(y)) return mega.includes(x) && mega.includes(y);
+  return single.includes(g) && g === y.split("-")[0] || apart.some(([r, list]) => x === r && list.includes(y) || y === r && list.includes(x));
+};
+const joins = (key, team, i) => team.length < sizeOf(key) && !team.includes(i) && !team.some(j => clash(i, j)) && (i >= 0 || B.biomes[key] && mon(i).shiny);
+const readTeam = (key, s) => (s || "").split(",").reduce((t, id) => {
+  const i = byId[id.replace("~", "")], j = id[0] === "~" ? ~i : i;
+  return i !== undefined && joins(key, t, j) ? [...t, j] : t;
+}, []);
+// A Pokémon goes underground once a day: who is in another biome's team.
+const away = key => new Set(B.biomes[key] ? Object.keys(B.biomes).flatMap(k => k === key ? [] : state.teams[k] || []) : []);
+const labs = {};
+function lab(key) {  // Its costs ([Pokémon, then their twins] × [wild, then guards]) and its runs, the same for every team so they compare fairly.
+  if (labs[key]) return labs[key];
+  const biome = B.biomes[key], { types, guards = [] } = builds[key], all = B.foes.length + B.guards.length, bytes = atob(B.cost);
+  const wild = B.foes.flatMap((j, k) => mons[j].types.some(t => types.includes(t)) ? [k] : []);
+  const cols = [...wild, ...(biome ? B.guards.flatMap((j, k) => guards.includes(mons[j].id) ? [B.foes.length + k] : []) : [])], n = cols.length;
+  const level = Float64Array.from({ length: 256 }, (_, v) => v && B.low * (B.high / B.low) ** ((v - 1) / 254));
+  const M = mons.length, cost = new Float64Array(2 * M * n);
+  for (let i = 0; i < M; i++) for (let k = 0; k < n; k++) cost[(i + M) * n + k] = (cost[i * n + k] = level[bytes.charCodeAt(i * all + cols[k])]) * (biome?.plain ?? 1);
+  // Its fights in order: the factor on their costs, whether it's a guard, and the floor they are on.
+  const fights = [];
+  if (biome) for (let f = 0; f < biome.wild.length * B.band; f++) {
+    const b = f / B.band | 0, floor = B.start + f;
+    fights.push({ s: biome.wild[b], floor });
+    const [from, to, max] = B.extra, more = max * Math.min(1, Math.max(0, floor - from) / (to - from));  // teams.py: extra_fights.
+    for (let k = 0; k < more; k++) fights.push({ s: biome.wild[b], floor, odds: more - k });
+    if (floor % K.fights === 0) fights.push({ s: biome.guard[b], floor, guard: true });
+  } else B.scale[key].forEach((s, b) => { for (let f = 0; f < B.block; f++) fights.push({ s, floor: (b + f / B.block) * B.step }); });
+  let seed = 1;
+  const rand = () => {  // mulberry32: fixed runs, so a shared team shows the same floor.
+    let t = seed += 0x6D2B79F5;
+    t = Math.imul(t ^ t >>> 15, t | 1);
+    t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+    return ((t ^ t >>> 14) >>> 0) / 2 ** 32;
+  };
+  const F = fights.length, foe = new Uint16Array(RUNS * F), heal = new Uint8Array(RUNS * F);  // heal: before the fight.
+  for (let r = 0; r < RUNS; r++) fights.forEach(({ guard, odds }, f) => {
+    if (odds && rand() >= odds) { foe[r * F + f] = NONE; return; }
+    foe[r * F + f] = guard ? wild.length + rand() * (n - wild.length) : rand() * wild.length;
+    heal[r * F + f] = !f || (biome ? guard || !odds && rand() < B.camp : f % B.block === 0);
+  });
+  return labs[key] = { cost, n, F, foe, heal, scale: Float64Array.from(fights, x => x.s), floors: Float64Array.from([...fights, fights.at(-1)], x => x.floor) };
+}
+// Mean floor reached, and each run's last heal. from: the fights to start at, right after a heal, so a team with
+// one more member starts where the team without it last healed.
+function climb({ cost, n, F, foe, heal, scale, floors }, team, from, runs = RUNS) {
+  const at = team.map(i => (i < 0 ? ~i + mons.length : i) * n).sort((a, b) => a - b), hp = new Float64Array(team.length), ends = new Uint16Array(RUNS);
+  let total = 0;
+  for (let r = 0; r < runs; r++) {
+    let f = from ? from[r] : 0;
+    run: for (; f < F; f++) {
+      if (heal[r * F + f]) { hp.fill(1); ends[r] = f; }
+      const o = foe[r * F + f], s = scale[f];
+      if (o === NONE) continue;
+      for (let left = 1; ;) {  // The living member with the lowest cost fights (byte costs tie often, hence the sort); if it faints, the next takes over.
+        let k = -1;
+        for (let j = 0; j < at.length; j++) if (hp[j] > 0 && (k < 0 || cost[at[j] + o] < cost[at[k] + o])) k = j;
+        if (k < 0) break run;
+        const c = cost[at[k] + o] * s;
+        if (hp[k] > c * left) { hp[k] -= c * left; break; }
+        left -= hp[k] / c;
+        hp[k] = 0;
+      }
+    }
+    total += floors[f];
+  }
+  return { floor: total / runs, ends };
+}
+let picks = [], floor = 0;  // Candidates, best first: [Pokémon, floor reached with it, or its solo score for a Factory team's first pick].
+const starts = m => [[T.best, m.best || []], ...(m.teams || []).map((t, k) => [T.build.start("AB"[k]), t])];
+function openBuild(key) {
+  const m = builds[key], biome = !!B.biomes[key];
+  state.build = key;
+  $("build").innerHTML = `<div class="dlg-head" style="--c:${TYPE_COLORS[m.types[0]]}"><div><h2>${T.build.title}${biome ? ` · ${esc(m.name)}` : ""} ${chips(m.types)}</h2><div class="muted" id="build-floor" aria-live="polite"></div></div>` +
+    `<button class="x" aria-label="${T.ui.close}" title="${T.ui.close}" data-close>×</button></div>` +
+    `<div class="slots" id="slots" style="--n:${sizeOf(key)}"></div><div class="build-bar">${starts(m).map(([l], k) => `<button class="btn" data-start="${k}" title="${esc(T.build.startTip)}">${l}</button>`).join("")}<button class="btn" data-empty>${T.build.clear}</button>` +
+    `<input type="search" class="search" id="build-q" placeholder="${T.build.search}" aria-label="${T.build.search}" autocomplete="off" spellcheck="false"></div>` +
+    `<div class="build-head muted" id="build-head"></div><div class="picks" id="picks"></div><div class="dlg-foot">${T.build.note[biome ? "biomes" : "candy"]}</div>`;
+  $("build").showModal();
+  setTeam(state.teams[slot(key)] || []);
+}
+function setTeam(team) {
+  const key = state.build, t = T.build, size = sizeOf(key), full = team.length === size, gone = away(key), l = lab(key);
+  state.teams[slot(key)] = team;
+  try { localStorage.setItem(slot(key) + "-team", team.map(ref)); } catch {}
+  // A twin is its shiny, weaker: only offered when the shiny is taken.
+  const free = team => mons.map((_, i) => gone.has(i) || team.includes(i) ? ~i : i).filter(i => !gone.has(i) && joins(key, team, i));
+  const solo = !team.length && !B.biomes[key], now = climb(l, team);
+  floor = now.floor;
+  if (full && B.biomes[key]) {  // Three picks one by one can miss the best trio by 17 floors: offer the swaps that go further.
+    const best = {}, few = RUNS / 5, close = climb(l, team, null, few).floor - 5;  // A first look at a few runs drops most swaps: 3 times faster.
+    for (const out of team) {
+      const rest = team.filter(j => j !== out), from = climb(l, rest).ends;
+      for (const i of free(rest)) {
+        if (climb(l, [...rest, i], from, few).floor < close) continue;
+        const v = climb(l, [...rest, i], from).floor;
+        if (v > (best[i]?.[1] ?? floor + .1)) best[i] = [i, v, out];
+      }
+    }
+    picks = Object.values(best);
+  } else picks = free(team).map(i => [i, solo ? value(builds[key], i) : climb(l, [...team, i], now.ends).floor]);
+  picks.sort((a, b) => b[1] - a[1]);
+  $("build-floor").textContent = !team.length ? t.first : team.length < 2 && !B.biomes[key] ? t.more : t.floor(nf(floor, 1));  // One alone in the Factory: not reliable.
+  $("slots").innerHTML = Array.from({ length: size }, (_, k) => {
+    if (k >= team.length) return `<span class="muted" title="${t.slot}">+</span>`;
+    const j = team[k], p = mon(j), tip = esc(t.remove(p.name + (j < 0 ? ` (${T.plain})` : "")));
+    return `<button data-drop="${j}" data-r="${p.rarity}"${j < 0 ? ' class="plain"' : ""} title="${tip}" aria-label="${tip}">${sprite(p, 48)}<span class="name">${esc(p.name)}</span>${j < 0 ? NO_STAR : ""}</button>`;
+  }).join("");
+  $("build-head").textContent = full ? B.biomes[key] ? picks.length ? t.swaps : t.done : t.full : solo ? t.firstCol : t.nextCol;
+  $("build-q").disabled = !picks.length;
+  $("build-q").value = "";
+  $("picks").scrollTop = 0;
+  drawPicks();
+  writeHash();
+}
+function drawPicks() {
+  const q = fold($("build-q").value.trim()), key = state.build, n = state.teams[slot(key)].length, biome = !!B.biomes[key];
+  $("picks").innerHTML = picks.filter(([i]) => !q || fold(mon(i).name).includes(q)).slice(0, 200).map(([i, v, out]) => {  // The search reaches the rest.
+    const p = mon(i);
+    const tip = [out !== undefined && T.build.swap(mon(out).name), i < 0 && T.plain].filter(Boolean).join(" · ");
+    return `<button data-add="${i}"${out !== undefined ? ` data-out="${out}"` : ""} data-r="${p.rarity}"${tip ? ` title="${esc(tip)}"` : ""}><span${i < 0 ? ' class="plain"' : ""}>${sprite(p, 24)}${i < 0 ? NO_STAR : ""}</span><span class="name">${esc(p.name)}</span>${out !== undefined ? `<span class="muted">⇄</span>${sprite(mon(out), 24)}` : chips(p.types, "sm")}` +
+      `<span class="pill">${nf(v, n || biome ? 1 : 0)}</span>${n > (biome ? 0 : 1) ? `<b>+${nf(Math.max(0, v - floor), 1)}</b>` : ""}</button>`;
+  }).join("") || (n < sizeOf(key) ? `<div class="empty">${T.empty}</div>` : "");
+}
+$("build").oninput = drawPicks;
+$("build").onclose = () => { state.build = ""; writeHash(); };
+$("build").onclick = e => {
+  const b = e.target.closest("button"), key = state.build, team = state.teams[slot(key)];
+  if (e.target === $("build") || b?.matches("[data-close]")) return $("build").close();
+  if (!b) return;
+  if (b.dataset.out) return setTeam(team.map(i => i === +b.dataset.out ? +b.dataset.add : i));
+  if (b.dataset.add) return setTeam([...team, +b.dataset.add]);
+  if (b.dataset.drop) return setTeam(team.filter(i => i !== +b.dataset.drop));
+  if (!b.dataset.start) return setTeam([]);
+  const gone = away(key);  // Whoever is in another biome's team sends their twin, or leaves a slot to fill.
+  setTeam(starts(builds[key])[b.dataset.start][1].reduce((t, i) => {
+    const j = [i, ~i].find(j => !gone.has(j) && joins(key, t, j));
+    return j === undefined ? t : [...t, j];
+  }, []));
 };
 
 // Language: UI strings come from T; data names are swapped in place, so every view follows.
@@ -1093,6 +1283,7 @@ FIELDS.forEach(tally);
 state.n = TABS[state.tab].top;
 applyLang();
 render();
+if (state.build) openBuild(state.build);
 </script>
 </body>
 </html>

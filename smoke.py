@@ -56,6 +56,43 @@ def main():
                     region.click()
                 page.locator("#rows [data-i]").first.click()  # The detail popup.
                 page.keyboard.press("Escape")
+        members = page.locator("#slots [data-drop]")
+        floor = lambda: float(page.locator("#build-floor").inner_text().split("≈")[1].replace(",", "."))
+        for tab, size, low, high in (("biomes", 3, 250, 440), ("candy", new["build"]["size"], 80, 115)):  # The team builders.
+            page.click(f"nav [data-tab={tab}]")
+            page.locator("[data-build]").first.click()
+            page.click("[data-start='0']")
+            best = floor()
+            assert members.count() == size and low < best < high, f"{tab}: best team at floor {best}"
+            members.last.click()
+            assert floor() < best, f"{tab}: one member fewer goes further"
+            page.click("[data-empty]")
+            for n in range(size):  # Top pick each time: legal, and close to the searched team.
+                assert members.count() == n
+                page.locator("#picks [data-add]").first.click()
+            swaps = page.locator("#picks [data-out]")  # Underground: then the top swap until none helps.
+            for _ in range(10):
+                if not swaps.count():
+                    break
+                before = floor()
+                swaps.first.click()
+                assert members.count() == size and floor() > before, "a swap doesn't go further"
+            megas = [i for i in members.evaluate_all("l => l.map(b => +b.dataset.drop)")
+                     if new["pokemon"][i if i >= 0 else ~i]["id"] in new["build"]["rules"]["mega"]]
+            assert len(megas) <= 1 and floor() > best - 10, f"{tab}: picks reach floor {floor()}, the best team {best}"
+            shared, reached = page.url, floor()
+            page.goto("about:blank")
+            page.goto(shared)
+            assert members.count() == size and floor() == reached, f"{tab}: a shared team doesn't reopen"
+            page.keyboard.press("Escape")
+        page.click("nav [data-tab=biomes]")  # Once a day: the first biome's members are only offered non-shiny in the second.
+        page.locator("[data-build]").first.click()
+        used = members.evaluate_all("l => l.map(b => +b.dataset.drop)")
+        page.keyboard.press("Escape")
+        page.locator("[data-build]").nth(1).click()
+        page.click("[data-empty]")
+        offered = page.evaluate("picks.map(p => p[0])")
+        assert not set(used) & set(offered) and any(~i in offered for i in used), "a Pokémon is offered in two biomes"
         browser.close()
     if errors:
         sys.exit("page errors:\n" + "\n".join(errors))

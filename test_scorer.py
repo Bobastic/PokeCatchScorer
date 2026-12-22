@@ -369,14 +369,24 @@ class TeamRunTests(unittest.TestCase):
     def test_depth(self):
         from teams import depth
         costs = [{0: [0.5, 2.0], 1: [0.5, 2.0], 2: [0.5, 0.25]}] * 9
-        floor = lambda camp=False: (0, camp, -1)  # Opponent 0, no guard.
+        floor = lambda camp=False: ((0,), camp, -1)  # Opponent 0, no guard.
         # Each member takes two fights at half its HP: 6 floors, the 7th wipes the team.
         self.assertEqual(depth((0, 1, 2), costs, [[floor()] * 20], n_wild=1), 6)
         # A camp after floor 5 revives everyone: 5 + 6 floors.
         self.assertEqual(depth((0, 1, 2), costs, [[floor()] * 4 + [floor(True)] + [floor()] * 15], n_wild=1), 11)
         # The cheapest member fights: member 2 (0.25) beats opponent 1 four times before
         # the others (2.0, half a KO each) finish the job: 4 + 0.5 + 0.5 floors -> 5.
-        self.assertEqual(depth((0, 1, 2), costs, [[(1, False, -1)] * 20], n_wild=2), 5)
+        self.assertEqual(depth((0, 1, 2), costs, [[((1,), False, -1)] * 20], n_wild=2), 5)
+        # Two wild fights a floor halve it, and the guard (opponent 1) comes after a heal.
+        self.assertEqual(depth((0, 1, 2), costs, [[((0, 0), False, -1)] * 20], n_wild=1), 3)
+        self.assertEqual(depth((0, 1), [{0: [0.9, 0.9], 1: [0.9, 0.9]}] * 9, [[((0,), False, 0)] * 20], n_wild=1), 20)
+
+    def test_runs_add_wild_fights_past_floor_250(self):
+        from teams import FIRST, extra_fights, runs
+        self.assertEqual([extra_fights(f) for f in (250, 325, 400, 440)], [0, 1, 2, 2])
+        fights = [[len(run[f - FIRST][0]) for run in runs(400, 5, 3, seed=1)] for f in (325, 340, 440)]
+        self.assertEqual([set(x) for x in fights], [{2}, {2, 3}, {3}])
+        self.assertAlmostEqual(sum(fights[1]) / 400, 2.2, delta=0.07)
 
     def test_candy_foe(self):
         from teams import candy_foe
@@ -392,7 +402,7 @@ class TeamRunTests(unittest.TestCase):
         """Six members, at most one mega, healed after every 24 fights."""
         from teams import CANDY_BLOCK, search
         costs = [{m: [0.2 if m < 2 else 0.3 + m / 100] for m in range(8)}] * 2  # 0 and 1 are the best, and clash.
-        plan = [[(0, i % CANDY_BLOCK == CANDY_BLOCK - 1, -1) for i in range(CANDY_BLOCK * 2)]]
+        plan = [[((0,), i % CANDY_BLOCK == CANDY_BLOCK - 1, -1) for i in range(CANDY_BLOCK * 2)]]
         tried = search(({"pool": list(range(8)), "costs": costs, "wild": 1, "clashes": {(0, 1), (1, 0)}, "size": 6,
                          "band": CANDY_BLOCK, "mid": costs[0], "plan": plan}, [], set()))
         best = max(tried, key=tried.get)
@@ -408,7 +418,7 @@ class TeamRunTests(unittest.TestCase):
         self.assertEqual(shiny.combat_stats(), shiny.stats.scaled(1.1))
         costs = [{0: [0.2], 1: [0.9], 2: [0.9], 3: [0.9], 4: [0.25]}]  # 4 is 0's twin.
         prep = {"pool": [0, 1, 2, 3, 4], "costs": costs, "wild": 1, "clashes": set(), "shiny": {4: 0}, "size": 3,
-                "band": 50, "mid": costs[0], "plan": [[(0, False, -1)] * 40]}
+                "band": 50, "mid": costs[0], "plan": [[((0,), False, -1)] * 40]}
         best = lambda tried: set(max(tried, key=tried.get))
         self.assertLessEqual({0, 4}, best(search((prep, [], set()))))  # Both in one team.
         self.assertIn(4, best(search((prep, [], {0}))))  # The shiny is in another team.

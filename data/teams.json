@@ -1,9 +1,9 @@
 {
  "flooded": {
   "best": [
+   "dialga",
    "reshiram",
-   "zekrom",
-   "rayquaza-mega"
+   "kyurem-black"
   ],
   "teams": [
    [
@@ -22,16 +22,16 @@
   "best": [
    "kyogre",
    "kyurem-white",
-   "kyogre-primal"
+   "groudon-primal"
   ],
   "teams": [
    [
-    "kyogre",
+    "groudon",
     "kyogre-primal",
     "~kyurem-white"
    ],
    [
-    "groudon",
+    "kyogre",
     "abomasnow-mega",
     "~kyogre"
    ]
@@ -41,74 +41,74 @@
   "best": [
    "ho-oh",
    "reshiram",
-   "groudon-primal"
+   "heracross-mega"
   ],
   "teams": [
    [
-    "ho-oh",
     "giratina-origin",
-    "mewtwo-mega-x"
+    "heracross-mega",
+    "~ho-oh"
    ],
    [
-    "heatran",
-    "giratina-altered",
-    "heracross-mega"
+    "palkia",
+    "darmanitan-zen",
+    "tyranitar-mega"
    ]
   ]
  },
  "dark": {
   "best": [
    "ho-oh",
-   "kyurem-white",
+   "dialga",
    "groudon-primal"
   ],
   "teams": [
    [
-    "yveltal",
-    "kyurem-black",
+    "entei",
+    "dialga",
     "groudon-primal"
    ],
    [
-    "landorus-therian",
-    "tyranitar-mega",
-    "~dialga"
+    "yveltal",
+    "~dialga",
+    "~groudon-primal"
    ]
   ]
  },
  "ancient": {
   "best": [
    "ho-oh",
-   "xerneas",
-   "metagross-mega"
-  ],
-  "teams": [
-   [
-    "jirachi",
-    "xerneas",
-    "~ho-oh"
-   ],
-   [
-    "lugia",
-    "arceus-steel",
-    "darmanitan-zen"
-   ]
-  ]
- },
- "galleries": {
-  "best": [
-   "ho-oh",
    "kyurem-white",
    "metagross-mega"
   ],
   "teams": [
    [
-    "dialga",
-    "kyurem-white",
+    "ho-oh",
+    "kyurem-black",
     "metagross-mega"
    ],
    [
-    "entei",
-    "diancie-mega",
+    "jirachi",
+    "xerneas",
+    "garchomp-mega"
+   ]
+  ]
+ },
+ "galleries": {
+  "best": [
+   "dialga",
+   "kyurem-white",
+   "groudon-primal"
+  ],
+  "teams": [
+   [
+    "heatran",
+    "kyurem-white",
+    "mewtwo-mega-x"
+   ],
+   [
+    "giratina-altered",
+    "aggron-mega",
     "~kyurem-black"
    ]
   ]
@@ -259,5 +259,5 @@
    "metagross-mega"
   ]
  },
- "key": "c8433cb41eb90c6a"
+ "key": "06c52db1977d9165"
 }
