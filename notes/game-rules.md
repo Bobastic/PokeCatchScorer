@@ -48,6 +48,12 @@ Verified in the game code (build `355cbfe644`, 2026-11-30) unless marked *(playe
 - **Guards**: every 10th floor adds a heal and then a guard: one of the 10 highest-BST matching Sinnoh species, with all stats ×2.
 - **Runs**: a run ends when the whole team faints. Any floor also has a 17% chance of a camp (full heal). Fainted members only slow the pace (each floor takes ×1.2 with two left, ×1.8 with one). None of this changes a single fight, so the grades ignore it.
 
+**Candy Factory** (`CANDY_RUN`, build `3414d6b575`, 2026-12-22): one run a day, two once Kalos is done; opens after the Hoenn League. Runs use copies of your Pokémon, so the same team can do both.
+- **Your team**: six, one mega or primal at most, no legendary limit, and the usual form rules (`single`, `TEAM_APART`). A shiny and a non-shiny of the same Pokémon can both join (only elite teams forbid it).
+- **Opponents**: one type a day, the same for everyone. Each floor is one trainer with 6 Pokémon drawn uniformly from that type (underground species rule). Every 5th floor has no fight: candies and a full heal, fainted members included.
+- **Strength**: level 80 on floor 1 to 100 on floor 56 (`CURVE`), then rank 1 from floor 60 and one more every 5 floors up to rank 5 at floor 80, then +4% stats a floor. A level of difference is worth ×1.06 damage (`LEVEL_GAP`), both ways.
+- **Fights**: trainer fights (damage ×0.9, no HP bonus) with the auto-switch, HP carrying over until the heal. 30% of the floors are double battles (`DOUBLE_CHANCE`), never triple.
+
 **Battle Tower**
 - **Your team**: all your Pokémon (one per species) at level ≥ floor level − 10, ordered by total stats; there's no way to reorder it *(player)*. For each enemy, the game sends whichever of the **6 strongest living** has the best type-matchup score: your best move's effectiveness (+3 strong, −3 resisted, −5 immune), then the enemy's types against you (−2 exposed, +2 resists). The main dev plans to rework this swap logic *(player)*.
 - **Fights**: 1v1 *(player)*, acting in Speed order. **No healing during a run**: HP carries over between floors, and a fainted Pokémon is out until the weekly reset.

@@ -352,6 +352,19 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(list(value["e"][1]), [["heat", "H"]])
 
 
+class FingerprintTests(unittest.TestCase):
+    def test_changes_with_content_not_line_endings(self):
+        from data_loader import fingerprint
+        with tempfile.TemporaryDirectory() as d:
+            file = Path(d) / "a.json"
+            keys = []
+            for content in (b"1\n2\n", b"1\r\n2\r\n", b"1\n3\n"):
+                file.write_bytes(content)
+                keys.append(fingerprint(file))
+        self.assertEqual(keys[0], keys[1])
+        self.assertNotEqual(keys[0], keys[2])
+
+
 class TeamRunTests(unittest.TestCase):
     def test_depth(self):
         from teams import depth
@@ -364,6 +377,28 @@ class TeamRunTests(unittest.TestCase):
         # The cheapest member fights: member 2 (0.25) beats opponent 1 four times before
         # the others (2.0, half a KO each) finish the job: 4 + 0.5 + 0.5 floors -> 5.
         self.assertEqual(depth((0, 1, 2), costs, [[(1, False, -1)] * 20], n_wild=2), 5)
+
+    def test_candy_foe(self):
+        from teams import candy_foe
+        self.assertEqual([candy_foe(WATER, f).stats for f in (56, 59)], [WATER.stats] * 2)  # Level 100, no rank yet.
+        for floor, mult in ((60, 1.15), (79, 1.15 ** 4), (80, 1.15 ** 5), (90, 1.15 ** 5 * 1.4)):
+            self.assertAlmostEqual(candy_foe(WATER, floor).stats.attack, WATER.stats.attack * mult)
+        first, s = candy_foe(WATER, 1).stats, WATER.stats  # Level 80, each level of difference worth 6% damage.
+        self.assertAlmostEqual(first.speed, (s.speed - 5) * 0.8 + 5)
+        self.assertAlmostEqual(first.defense, ((s.defense - 5) * 0.8 + 5) / 1.06 ** 20)
+        self.assertAlmostEqual(first.attack, ((s.attack - 5) * 0.8 + 5) * 34 / 42 / 1.06 ** 20)
+
+    def test_candy_search(self):
+        """Six members, at most one mega, healed after every 24 fights."""
+        from teams import CANDY_BLOCK, search
+        costs = [{m: [0.2 if m < 2 else 0.3 + m / 100] for m in range(8)}] * 2  # 0 and 1 are the best, and clash.
+        plan = [[(0, i % CANDY_BLOCK == CANDY_BLOCK - 1, -1) for i in range(CANDY_BLOCK * 2)]]
+        tried = search(({"pool": list(range(8)), "costs": costs, "wild": 1, "clashes": {(0, 1), (1, 0)}, "size": 6,
+                         "band": CANDY_BLOCK, "mid": costs[0], "plan": plan}, [], set()))
+        best = max(tried, key=tried.get)
+        self.assertEqual(len(best), 6)
+        self.assertFalse({0, 1} <= set(best))
+        self.assertTrue({0, 1} & set(best))
 
     def test_foe_status(self):
         from scorer import foe_status

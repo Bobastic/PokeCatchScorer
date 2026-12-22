@@ -1,5 +1,6 @@
 """Load and validate independent Pokémon/form, move, and biome records."""
 
+import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,6 +11,12 @@ from scorer import BossInfo, Move, Pokemon, Stats, TYPE_CHART
 RARITIES = {"common", "uncommon", "rare", "legendary", "mega"}  # mega: megas and primals of legendaries ("Suprême").
 STATUSES = ("burn", "poison", "paralysis", "sleep", "freeze", "confusion", "tri")
 STAT_NAMES = ("hp", "attack", "defense", "special_attack", "special_defense", "speed")
+
+
+def fingerprint(*paths: Path) -> str:
+    """Hash of a step's inputs, code included: stored in its output, so it reruns only when one changed."""
+    # Read as text, so Windows and Linux line endings give the same hash.
+    return hashlib.sha256("\0".join(f"{p.name}\0{p.read_text(encoding='utf-8')}" for p in paths).encode()).hexdigest()[:16]
 
 
 @dataclass(frozen=True)

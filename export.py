@@ -1,6 +1,7 @@
 """Precompute every ranking into docs/scores.js for docs/index.html (run scrape.py first).
 
   uv run export.py
+Skipped when nothing it reads changed (the key in scores.js).
 Opens with file://, no server: the data is a script, not a fetched JSON.
 Besides grades, it exports each score's formula parts for the page's breakdown popup.
 """
@@ -9,12 +10,14 @@ import json
 import random
 import time
 import tomllib
+from concurrent.futures import ProcessPoolExecutor
 from datetime import date
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 import scorer as sc
-from data_loader import level_100_stats, load_data
+from data_loader import fingerprint, level_100_stats, load_data
 
 ROOT = Path(__file__).parent
 CHAPTER_RUNS = 200  # Giant Chasm tab: random runs for the carry's deaths.
@@ -37,8 +40,16 @@ def grades(scores):
 
 def main() -> None:
     start = time.time()
+    out = ROOT / "docs" / "scores.js"
+    key = fingerprint(*(ROOT / f for f in ("export.py", "scorer.py", "data_loader.py", "pyproject.toml")),
+                      *sorted((ROOT / "data").glob("*.json")))
+    if out.exists() and f'"key":"{key}"' in out.read_text(encoding="utf-8"):
+        return print("scores.js is up to date")
     data = load_data(ROOT / "data")
     roster = list(data.pokemon)
+    pool_of_workers = ProcessPoolExecutor()
+    # score(f, **args): f(candidate, **args) for the whole roster, over every core.
+    score = lambda f, **args: list(pool_of_workers.map(partial(f, **args), roster, chunksize=32))
     index = {p.id: i for i, p in enumerate(roster)}
     moves = {}  # Move name -> index, to keep the file small.
     zone = [m for info in data.boss_info.values() for m in (info.counter, info.burst) if m]
@@ -53,7 +64,7 @@ def main() -> None:
     bosses, raids = [], []
     for boss in sorted(data.bosses, key=lambda p: raw[p.id]["dex"]):
         info = data.boss_info[boss.id]
-        scores = [sc.boss_scores(c, boss, info) for c in roster]
+        scores = score(sc.boss_scores, boss=boss, info=info)
         (raids if info.raid else bosses).append({"id": boss.id, "region": region_of(raw[boss.id]["species"]), "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
                        "counter": mv(info.counter and info.counter.name), "burst": mv(info.burst and info.burst.name),
                        **grades(scores),
@@ -71,20 +82,26 @@ def main() -> None:
         top = lambda pairs: [[index[o.id], sig(v), int(o.stats != roster[index[o.id]].stats)] for o, v in pairs]
         return [sig(s.rounds), round(s.incoming), top(s.slowest), top(s.hardest), sig(s.speed or 0)]
 
-    teams_file = ROOT / "data" / "teams.json"  # From teams.py: {best, teams: [A, B]} per biome.
+    teams_file = ROOT / "data" / "teams.json"  # From teams.py: {best, teams: [A, B]} per biome; candy: {type: best}.
     teams = json.loads(teams_file.read_text(encoding="utf-8")) if teams_file.exists() else {}
     biomes = []
     for biome_id, types in data.biomes.items():
         guards = data.guards.get(biome_id, ())
-        scores = [sc.underground_scores(c, types, roster, guards) for c in roster]
+        scores = score(sc.underground_scores, biome_types=types, roster=roster, guards=guards)
         biomes.append({"id": biome_id, "name": biome_names[biome_id], "types": types,
                        "guards": [g.id for g in guards], "opponents": scores[0].opponents, **grades(scores),
                        "best": [index[t] for t in teams.get(biome_id, {}).get("best", [])],
                        "teams": [[index[t] for t in team] for team in teams.get(biome_id, {}).get("teams", [])],
                        "x": [pool(s) for s in scores]})
 
+    candy = []  # Candy Factory: the underground's species rule on one type, no guards. Same grades at any equal rank.
+    for kind in sc.TYPE_CHART:
+        scores = score(sc.underground_scores, biome_types=(kind,), roster=roster)
+        candy.append({"types": [kind], "opponents": scores[0].opponents, **grades(scores),
+                      "best": [index[t] for t in teams.get("candy", {}).get(kind, [])], "x": [pool(s) for s in scores]})
+
     opponents, weights = sc.tower_pool(roster)
-    scores = [sc.tower_scores(c, opponents, weights) for c in roster]
+    scores = score(sc.tower_scores, opponents=opponents, weights=weights)
     tower = {"opponents": len(opponents), **grades(scores), "x": [pool(s) for s in scores]}
 
     # Chapter tab (scrape.py: data/chasm.json): actions to clear one run, rank-5 solo carry.
@@ -107,8 +124,8 @@ def main() -> None:
             for o, lv in ((foe(pid), lv) for pid, lv in ch["team"])]
     gym = list(range(len(fights), len(fights) + len(team)))  # After the last heal's opponents.
     rows = []
-    for c in roster:
-        t, cost, _ = zip(*sc.chapter_time(c, [o for o, _ in fights] + team))
+    for times in score(sc.chapter_time, opponents=[o for o, _ in fights] + team):
+        t, cost, _ = zip(*times)
         wild, boss = t[:len(fights)], t[len(fights):]
         deaths = sc.chapter_deaths(cost, [run[:-1] + [run[-1] + gym] for run in plan])
         # Where it loses the most time: count x actions beyond the 1-action best case.
@@ -128,7 +145,7 @@ def main() -> None:
         hp = sc.GYM_HP_MULT * g["power"] * max(1, sc.BOSS_TEAM / len(g["team"])) ** sc.GYM_TEAM_EXP
         team = [replace(o, stats=replace(s := o.stats.scaled(sc.RANK_STAT ** sc.RANK_MAX), hp=s.hp * hp))
                 for o in (roster[index[pid]] for pid in g["team"])]
-        rows = [sc.chapter_time(c, team, sc.GYM_DAMAGE * g["power"], sc.ELITE_RESIST) for c in roster]
+        rows = score(sc.chapter_time, opponents=team, foe_damage=sc.GYM_DAMAGE * g["power"], resist=sc.ELITE_RESIST)
         offense = [1 / sum(a for a, _, _ in t) for t in rows]
         defense = [len(t) / sum(harm for _, _, harm in t) for t in rows]
         league.append({"region": g["region"], "name": g["leader"], "types": [g["type"]], "champion": g["champion"],
@@ -139,7 +156,9 @@ def main() -> None:
                        "x": [[round(sum(a for a, _, _ in t), 1), [float(f"{cost:.3g}") for _, cost, _ in t], sig(1 / d)]
                              for t, d in zip(rows, defense)]})
 
+    pool_of_workers.shutdown()
     payload = {
+        "key": key,
         "built": date.today().isoformat(),
         "version": tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"],
         # Game constants shown in the formulas.
@@ -159,11 +178,10 @@ def main() -> None:
         # Attacking type: [super-effective targets, resisted targets, immune targets], for the type chip popup.
         "chart": {a: [sorted(g) for g in groups] for a, groups in sc.TYPE_CHART.items()},
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
-        "bosses": bosses, "raids": raids, "biomes": biomes, "tower": tower, "chasm": chasm, "league": league,
+        "bosses": bosses, "raids": raids, "biomes": biomes, "candy": candy, "tower": tower, "chasm": chasm, "league": league,
         # Boss region tags: [name, last dex], the game's regions that have bosses or league fights.
         "regions": [[name, hi] for name, hi in regions if any(g["region"] == name for g in league + bosses)],
     }
-    out = ROOT / "docs" / "scores.js"
     out.write_text("window.SCORES = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",
                    encoding="utf-8")
     print(f"{out} ({out.stat().st_size // 1024} KB, {time.time() - start:.0f}s)")

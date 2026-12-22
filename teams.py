@@ -1,6 +1,7 @@
 """Best underground teams per biome: the best alone, then A and B with no Pokémon in two teams (once a day).
+Also the best Candy Factory team of six per type of the day (candy_team).
 
-  uv run teams.py  # Then uv run export.py: the page shows them atop each biome.
+  uv run teams.py  # Then uv run export.py: the page shows them atop each biome. Skipped when nothing it reads changed.
 
 A fight is 1v1: the game sends the living member with the best matchup (auto-switch), HP
 carries over, a member fainting mid-fight hands over to the next best, camps heal and revive
@@ -19,13 +20,22 @@ from dataclasses import replace
 from pathlib import Path
 
 import scorer as sc
-from data_loader import load_data
+from data_loader import fingerprint, load_data
 
 START, FLOORS, CAMP = 100, 500, 0.17  # Game: UNDERGROUND START_FLOORS, FLOORS, CAMP.
 FOE_DAMAGE = 0.9  # Game: ENEMY_DAMAGE.trainer (underground fights are trainer nodes).
 BAND = 50  # Floors sharing one cost table.
 POOL_TOP, POOL_SPECIALISTS = 40, 2  # Candidates: best on average, plus best per opponent, megas apart.
 SEARCH_RUNS, FINAL_RUNS = 300, 2000
+
+# Candy Factory. Game: CANDY_RUN, asserted in scrape.py.
+CANDY_TEAM, CANDY_SIZE, CANDY_STEP = 6, 6, 5  # Your team; foes per floor; every 5th floor is a heal without a fight.
+CANDY_BLOCK = CANDY_SIZE * (CANDY_STEP - 1)  # Fights between two heals.
+CANDY_LEVELS = (80, 56)  # CURVE: foes' level on floor 1, then the floor where they reach 100.
+CANDY_RANK_FROM, CANDY_RANK_EVERY, CANDY_OVER = 60, 5, 0.04  # RANK_FROM, RANK_EVERY, OVER_AFTER.
+CANDY_START, CANDY_FLOORS = 71, 160  # Simulated floors: the best teams always clear the first 70, and never reach the last.
+CANDY_MID = 81  # Block for the pool and the greedy start: foes at rank 5, like your team.
+CANDY_SEARCH_RUNS, CANDY_FINAL_RUNS, CANDY_FINALISTS = 60, 1000, 20
 
 
 def clash(a: str, b: str, rules: dict) -> bool:
@@ -68,14 +78,14 @@ def runs(n: int, wild: int, guards: int, seed: int) -> list[list[tuple[int, bool
              for f in range(START, FLOORS + 1)] for _ in range(n)]
 
 
-def depth(team: tuple[int, ...], costs: list, plan: list, n_wild: int) -> float:
-    """Mean floors cleared. costs[band][member][opponent]; guards follow the wild ones."""
+def depth(team: tuple[int, ...], costs: list, plan: list, n_wild: int, band: int = BAND) -> float:
+    """Mean floors cleared (Candy Factory: fights). costs[band][member][opponent]; guards follow the wild ones."""
     total = 0
     for run in plan:
         hp = [1.0] * len(team)
         cleared = 0
         for i, (w, camp, g) in enumerate(run):
-            table = costs[i // BAND]
+            table = costs[i // band]
             for o in ((w,) if g < 0 else (w, n_wild + g)):
                 if o != w:  # Guard floor: a camp heals before the guard.
                     hp = [1.0] * len(team)
@@ -106,12 +116,12 @@ def depth(team: tuple[int, ...], costs: list, plan: list, n_wild: int) -> float:
 
 
 def search(job) -> dict[tuple[int, ...], float]:
-    """Single swaps until none helps, from a greedy team (floor-200 band's mean min cost) and
+    """Single swaps until none helps, from a greedy team (lowest mean min cost in the "mid" table) and
     from each start, never using `banned`. Returns every team tried with its depth."""
     prep, starts, banned = job
     costs, plan, n_wild, clashes = prep["costs"], prep["plan"], prep["wild"], prep["clashes"]
     pool = [p for p in prep["pool"] if p not in banned]
-    mid = costs[min(len(costs) - 1, (200 - START) // BAND)]
+    mid, size = prep["mid"], prep["size"]
     n = len(mid[pool[0]])
     tried: dict[tuple[int, ...], float] = {}
     legal = lambda team: not any((a, b) in clashes for a in team for b in team)
@@ -119,15 +129,15 @@ def search(job) -> dict[tuple[int, ...], float]:
     def score(team: list[int]) -> float:
         key = tuple(sorted(team))
         if key not in tried:
-            tried[key] = depth(key, costs, plan, n_wild)
+            tried[key] = depth(key, costs, plan, n_wild, prep["band"])
         return tried[key]
 
-    def fill(team: list[int]) -> list[int]:  # Greedy completion to 3 members.
+    def fill(team: list[int]) -> list[int]:  # Greedy completion to a full team.
         kept: list[int] = []
         for m in team:
-            if m in pool and len(kept) < 3 and legal(kept + [m]):
+            if m in pool and len(kept) < size and legal(kept + [m]):
                 kept.append(m)
-        while len(kept) < 3:
+        while len(kept) < size:
             kept.append(min((p for p in pool if p not in kept and legal(kept + [p])),
                             key=lambda p: sum(min(mid[m][o] for m in kept + [p]) for o in range(n))))
         return kept
@@ -137,7 +147,7 @@ def search(job) -> dict[tuple[int, ...], float]:
         improved = True
         while improved:
             improved = False
-            for slot in range(3):
+            for slot in range(size):
                 for p in pool:
                     trial = team[:slot] + [p] + team[slot + 1:]
                     if p not in team and legal(trial) and score(trial) > best:
@@ -185,6 +195,72 @@ def assign(ex, preps: list[dict], banned: set[int], starts: list[list]) -> list[
         picks = new
 
 
+def candidates(roster: list, base: list, weight: list[float], megas: list[str]) -> set[int]:
+    """The search's pool: best mean cost, plus each opponent's cheapest answers."""
+    mean = [sum(w * c for w, c in zip(weight, row)) for row in base]
+    pool: set[int] = set()
+    for mega in (False, True):  # One mega per team: megas must not crowd the others out of the pool.
+        group = [i for i, p in enumerate(roster) if (p.id in megas) == mega]
+        pool |= set(sorted(group, key=mean.__getitem__)[:POOL_TOP // (2 if mega else 1)])
+        for o in range(len(weight)):
+            pool |= set(sorted(group, key=lambda m: base[m][o])[:POOL_SPECIALISTS // (2 if mega else 1)])
+    return pool
+
+
+def clashing(roster: list, pool: list[int], rules: dict) -> set[tuple[int, int]]:
+    return {(a, b) for a in pool for b in pool if a != b and clash(roster[a].id, roster[b].id, rules)}
+
+
+def load_rules() -> dict:
+    return json.loads((Path(__file__).parent / "data" / "rules.json").read_text(encoding="utf-8"))
+
+
+def candy_foe(o: sc.Pokemon, floor: int) -> sc.Pokemon:
+    """A factory opponent on this floor, as the level-100 Pokémon it is worth: its level (stats, battle HP,
+    damage formula, and LEVEL_GAP ×1.06 damage per level of difference, both ways), rank and bonus."""
+    first, full = CANDY_LEVELS
+    level = min(100, int(first + (100 - first) * (floor - 1) / (full - 1)))
+    rank = min(sc.RANK_MAX, 1 + (floor - CANDY_RANK_FROM) // CANDY_RANK_EVERY) if floor >= CANDY_RANK_FROM else 0
+    top = CANDY_RANK_FROM + (sc.RANK_MAX - 1) * CANDY_RANK_EVERY
+    mult = sc.RANK_STAT ** rank * (1 + CANDY_OVER * max(0, floor - top))
+    gap = 1.06 ** (100 - level)  # Game: LEVEL_GAP.
+    hits = (2 * level / 5 + 2) / 42 / gap
+    stat = lambda v: ((v - 5) * level / 100 + 5) * mult
+    s = o.stats
+    return replace(o, stats=sc.Stats(
+        ((s.hp - 110) * level / 100 + level + 10) * mult * (1 + 1.5 * level / 100) / 2.5,
+        stat(s.attack) * hits, stat(s.defense) / gap, stat(s.special_attack) * hits, stat(s.special_defense) / gap,
+        stat(s.speed)))
+
+
+def candy_team(kind: str) -> tuple[list[str], float]:
+    """The six that clear the most Candy Factory floors against one type of the day, and that floor. Your team is at rank 5."""
+    data = load_data(Path(__file__).parent / "data")
+    roster, rules = list(data.pokemon), load_rules()
+    wild = [p for p in roster if sc.eligible_underground(p, (kind,))]
+    roster = [replace(p, stats=p.stats.scaled(sc.RANK_STAT ** sc.RANK_MAX)) for p in roster]
+    base = [[cost(m, o) for o in [candy_foe(w, CANDY_MID + 2) for w in wild]] for m in roster]
+    pool = sorted(candidates(roster, base, [1 / len(wild)] * len(wild), rules["mega"]))
+    # One cost table per block of floors between heals, at its middle floor.
+    # ponytail: 30% of the floors are double battles (DOUBLE_CHANCE); all are fought 1v1 here.
+    costs = []
+    for floor in range(CANDY_START, CANDY_FLOORS, CANDY_STEP):
+        foes = [candy_foe(o, floor + 2) for o in wild]
+        costs.append({m: [cost(roster[m], o) for o in foes] for m in pool})
+
+    def plan(n: int, seed: int) -> list:
+        rng = random.Random(seed)
+        return [[(rng.randrange(len(wild)), i % CANDY_BLOCK == CANDY_BLOCK - 1, -1)
+                 for i in range(CANDY_BLOCK * len(costs))] for _ in range(n)]
+
+    prep = {"pool": pool, "costs": costs, "wild": len(wild), "clashes": clashing(roster, pool, rules), "size": CANDY_TEAM,
+            "band": CANDY_BLOCK, "mid": costs[(CANDY_MID - CANDY_START) // CANDY_STEP], "plan": plan(CANDY_SEARCH_RUNS, 1)}
+    tried, final = search((prep, [], set())), plan(CANDY_FINAL_RUNS, 2)
+    fights = {t: depth(t, costs, final, len(wild), CANDY_BLOCK) for t in sorted(tried, key=lambda t: -tried[t])[:CANDY_FINALISTS]}
+    best = max(fights, key=fights.get)
+    return [roster[m].id for m in best], CANDY_START - 1 + fights[best] * CANDY_STEP / CANDY_BLOCK
+
+
 def prepare(biome_id: str) -> dict:
     data = load_data(Path(__file__).parent / "data")
     roster = list(data.pokemon)
@@ -200,22 +276,16 @@ def prepare(biome_id: str) -> dict:
 
     # Pool, pruned at floor 100: best mean cost, each opponent's cheapest answers, best scores.
     base = [[cost(m, o) for o in foes(1)] for m in roster]
-    mean = [sum(w * c for w, c in zip(weight, row)) for row in base]
-    rules = json.loads((Path(__file__).parent / "data" / "rules.json").read_text(encoding="utf-8"))
-    pool = set(by_score[:12])
-    for mega in (False, True):  # One mega per team: megas must not crowd the others out of the pool.
-        group = [i for i, p in enumerate(roster) if (p.id in rules["mega"]) == mega]
-        pool |= set(sorted(group, key=mean.__getitem__)[:POOL_TOP // (2 if mega else 1)])
-        for o in range(len(weight)):
-            pool |= set(sorted(group, key=lambda m: base[m][o])[:POOL_SPECIALISTS // (2 if mega else 1)])
-    pool = sorted(pool)
+    rules = load_rules()
+    pool = sorted(set(by_score[:12]) | candidates(roster, base, weight, rules["mega"]))
 
     costs = []  # Per 50-floor band, costs at its middle floor (pool members only).
     for lo in range(START, FLOORS + 1, BAND):
         opp = foes(stat_mult(lo + BAND // 2))
         costs.append({m: [cost(roster[m], o) for o in opp] for m in pool})
-    clashes = {(a, b) for a in pool for b in pool if a != b and clash(roster[a].id, roster[b].id, rules)}
-    return {"id": biome_id, "types": types, "wild": len(wild), "pool": pool, "costs": costs, "clashes": clashes,
+    return {"id": biome_id, "types": types, "wild": len(wild), "pool": pool, "costs": costs,
+            "clashes": clashing(roster, pool, rules), "size": 3, "band": BAND,
+            "mid": costs[min(len(costs) - 1, (200 - START) // BAND)],
             "plan": runs(SEARCH_RUNS, len(wild), len(guards), seed=1),
             "final": runs(FINAL_RUNS, len(wild), len(guards), seed=2),
             "by_score": by_score[:12]}
@@ -223,9 +293,16 @@ def prepare(biome_id: str) -> dict:
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
+    root = Path(__file__).parent
+    file = root / "data" / "teams.json"
+    key = fingerprint(*(root / f for f in ("teams.py", "scorer.py", "data_loader.py")),
+                      *(root / "data" / f"{f}.json" for f in ("pokemon", "moves", "biomes", "rules")))
+    if file.exists() and json.loads(file.read_text(encoding="utf-8")).get("key") == key:
+        return print("teams.json is up to date")
     data = load_data(Path(__file__).parent / "data")
     names = [p.name for p in data.pokemon]
     with ProcessPoolExecutor() as ex:
+        factory = ex.map(candy_team, sc.TYPE_CHART)  # Independent of the biomes: runs alongside.
         preps = list(ex.map(prepare, data.biomes))
         seeds = lambda prep, skip: (lambda r: [r[:3], r[3:6]])([m for m in prep["by_score"] if m not in skip])
         a = assign(ex, preps, set(), [seeds(p, set()) for p in preps])
@@ -234,6 +311,7 @@ def main() -> None:
         # Repeats allowed: searched from the A team too, so it's never worse than A.
         best = [max(found, key=found.get) for found in
                 ex.map(search, [(p, seeds(p, set()) + [list(t)], set()) for p, t in zip(preps, a)])]
+        candy = dict(zip(sc.TYPE_CHART, factory))
     total = {"best": 0.0, "A": 0.0, "B": 0.0}
     for prep, tbest, ta, tb in zip(preps, best, a, b):
         print(f"{prep['id']} {'/'.join(prep['types'])}: floors cleared from {START}")
@@ -244,7 +322,13 @@ def main() -> None:
     print(f"total: best {total['best']:.1f}, A {total['A']:.1f}, B {total['B']:.1f} floors")
     ids = lambda t: [data.pokemon[m].id for m in t]
     out = {prep["id"]: {"best": ids(tbest), "teams": [ids(ta), ids(tb)]} for prep, tbest, ta, tb in zip(preps, best, a, b)}
-    (Path(__file__).parent / "data" / "teams.json").write_text(json.dumps(out, indent=1), encoding="utf-8")
+    print("Candy Factory: floor reached per type of the day")
+    name = {p.id: p.name for p in data.pokemon}
+    for kind, (team, floor) in candy.items():
+        print(f"  {kind:>8} {floor:5.1f}  {', '.join(name[i] for i in team)}")
+    out["candy"] = {kind: team for kind, (team, _) in candy.items()}
+    out["key"] = key
+    file.write_text(json.dumps(out, indent=1), encoding="utf-8")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,263 @@
+{
+ "flooded": {
+  "best": [
+   "reshiram",
+   "zekrom",
+   "rayquaza-mega"
+  ],
+  "teams": [
+   [
+    "reshiram",
+    "zekrom",
+    "rayquaza-mega"
+   ],
+   [
+    "kyurem",
+    "genesect-burn",
+    "garchomp-mega"
+   ]
+  ]
+ },
+ "volcanic": {
+  "best": [
+   "kyogre",
+   "kyurem-white",
+   "kyogre-primal"
+  ],
+  "teams": [
+   [
+    "kyogre",
+    "kyurem-black",
+    "kyogre-primal"
+   ],
+   [
+    "groudon",
+    "palkia",
+    "abomasnow-mega"
+   ]
+  ]
+ },
+ "crystal": {
+  "best": [
+   "ho-oh",
+   "reshiram",
+   "groudon-primal"
+  ],
+  "teams": [
+   [
+    "ho-oh",
+    "giratina-origin",
+    "mewtwo-mega-x"
+   ],
+   [
+    "giratina-altered",
+    "victini",
+    "heracross-mega"
+   ]
+  ]
+ },
+ "dark": {
+  "best": [
+   "ho-oh",
+   "kyurem-white",
+   "groudon-primal"
+  ],
+  "teams": [
+   [
+    "dialga",
+    "yveltal",
+    "groudon-primal"
+   ],
+   [
+    "heatran",
+    "landorus-therian",
+    "tyranitar-mega"
+   ]
+  ]
+ },
+ "ancient": {
+  "best": [
+   "ho-oh",
+   "xerneas",
+   "metagross-mega"
+  ],
+  "teams": [
+   [
+    "xerneas",
+    "darmanitan-zen",
+    "metagross-mega"
+   ],
+   [
+    "lugia",
+    "jirachi",
+    "charizard-mega-y"
+   ]
+  ]
+ },
+ "galleries": {
+  "best": [
+   "ho-oh",
+   "kyurem-white",
+   "metagross-mega"
+  ],
+  "teams": [
+   [
+    "entei",
+    "kyurem-white",
+    "diancie-mega"
+   ],
+   [
+    "regigigas",
+    "arceus-ice",
+    "steelix-mega"
+   ]
+  ]
+ },
+ "candy": {
+  "Normal": [
+   "ho-oh",
+   "dialga",
+   "cobalion",
+   "zekrom",
+   "kyurem-white",
+   "mewtwo-mega-x"
+  ],
+  "Fire": [
+   "tyranitar",
+   "ho-oh",
+   "kyogre",
+   "palkia",
+   "volcanion",
+   "groudon-primal"
+  ],
+  "Water": [
+   "celebi",
+   "dialga",
+   "zekrom",
+   "keldeo-ordinary",
+   "arceus-electric",
+   "abomasnow-mega"
+  ],
+  "Electric": [
+   "groudon",
+   "excadrill",
+   "golurk",
+   "zekrom",
+   "kyurem-white",
+   "groudon-primal"
+  ],
+  "Grass": [
+   "entei",
+   "ho-oh",
+   "dialga",
+   "heatran",
+   "kyurem-white",
+   "rayquaza-mega"
+  ],
+  "Ice": [
+   "entei",
+   "ho-oh",
+   "heatran",
+   "reshiram",
+   "keldeo-ordinary",
+   "heracross-mega"
+  ],
+  "Fighting": [
+   "mewtwo",
+   "lugia",
+   "ho-oh",
+   "xerneas",
+   "giratina-origin",
+   "rayquaza-mega"
+  ],
+  "Poison": [
+   "metagross",
+   "groudon",
+   "dialga",
+   "heatran",
+   "kyurem-white",
+   "metagross-mega"
+  ],
+  "Ground": [
+   "celebi",
+   "kyogre",
+   "groudon",
+   "arceus-ice",
+   "kyurem-white",
+   "kyogre-primal"
+  ],
+  "Flying": [
+   "tyranitar",
+   "regice",
+   "dialga",
+   "zekrom",
+   "kyurem-white",
+   "diancie-mega"
+  ],
+  "Psychic": [
+   "tyranitar",
+   "ho-oh",
+   "celebi",
+   "escavalier",
+   "yveltal",
+   "groudon-primal"
+  ],
+  "Bug": [
+   "ho-oh",
+   "dialga",
+   "heatran",
+   "reshiram",
+   "yveltal",
+   "diancie-mega"
+  ],
+  "Rock": [
+   "kyogre",
+   "groudon",
+   "dialga",
+   "virizion",
+   "keldeo-ordinary",
+   "metagross-mega"
+  ],
+  "Ghost": [
+   "entei",
+   "ho-oh",
+   "reshiram",
+   "yveltal",
+   "kyurem-black",
+   "tyranitar-mega"
+  ],
+  "Dragon": [
+   "metagross",
+   "dialga",
+   "xerneas",
+   "arceus-ice",
+   "kyurem-white",
+   "diancie-mega"
+  ],
+  "Dark": [
+   "dialga",
+   "zekrom",
+   "keldeo-ordinary",
+   "xerneas",
+   "kyurem-white",
+   "heracross-mega"
+  ],
+  "Steel": [
+   "ho-oh",
+   "groudon",
+   "reshiram",
+   "zekrom",
+   "keldeo-ordinary",
+   "groudon-primal"
+  ],
+  "Fairy": [
+   "muk",
+   "ho-oh",
+   "jirachi",
+   "heatran",
+   "reshiram",
+   "metagross-mega"
+  ]
+ },
+ "key": "009ea843fbcb5a5b"
+}

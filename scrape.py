@@ -284,7 +284,7 @@ def build(src: str):
         "MOVE_POWER_OVERRIDES", "SIGNATURE_POWER", "MULTI_HIT", "MULTI_HIT_ODDS", "MOVE_LEVELS",
         "MOVE_FLOOR_FROM", "MOVE_RECHARGE", "MOVE_BLACKLIST", "ACC_CURVE", "TIER_MIN", "TIERS",
         "SHINY_STAT_BONUS", "UNDERGROUND", "LEGEND_ZONE", "STATUS_MOVE_CHANCE", "STATUS_FX",
-        "BOSS_STATUS", "ENEMY_HP_PER_ALLY", "ELITE", "TOWER")}
+        "BOSS_STATUS", "ENEMY_HP_PER_ALLY", "ELITE", "TOWER", "CANDY_RUN", "LEVEL_GAP")}
     regions = regions_of(src)
     sinnoh_lo, sinnoh_hi = next(r["dex"] for r in regions if r["key"] == "sinnoh")
     # Opponent pools end at the last region's id (all completed): underground pe(), tower z().
@@ -641,6 +641,9 @@ def build(src: str):
 
     ug = cfg["UNDERGROUND"]
     assert (ug["GUARD_EVERY"], ug["GUARD_MULT"]) == (10, 2), "guard rules changed: update scorer.py"
+    candy = cfg["CANDY_RUN"]
+    assert ([candy[k] for k in ("TEAM", "SIZE", "STEP", "CAMP", "CURVE", "RANK_FROM", "RANK_EVERY", "OVER_AFTER")]
+            == [6, 6, 5, 5, [[1, 80], [56, 100]], 60, 5, 0.04] and cfg["LEVEL_GAP"] == 1.06), "Candy Factory rules changed: update teams.py"
 
     def guard_pool(types):  # $e(): top GUARD_POOL matching Sinnoh species by BST (stable sort)
         pool = sorted((p for p in out_pokemon if p["underground"] and sinnoh_lo <= p["dex"] <= sinnoh_hi

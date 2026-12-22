@@ -4,11 +4,12 @@ Ranks PokeCatch Pokémon (a French browser game, Gen 1–6) for each fight mode,
 
 ## Pipeline
 
-`scrape.py` → `data/*.json` (gitignored) → `teams.py` → `data/teams.json` → `export.py` → `docs/scores.js` (committed) → `docs/index.html`
+`scrape.py` → `data/*.json` (gitignored) → `teams.py` → `data/teams.json` (committed) → `export.py` → `docs/scores.js` (committed) → `docs/index.html`
 
 - **scrape.py** downloads the game's public bundle and *parses* its data literals; game code is never executed. Two kinds of check, keep the split when you extend it: game *rules* the scorer depends on are asserted, so a game change fails loudly; game *content* a new region adds (forms, boss zones, league chapters) is skipped with a warning, so the update still ships. Work against a saved bundle with `--bundle path/to/app.js`.
 - **scorer.py** holds every formula: expected values, not a battle simulator. Each ported constant carries a `# Game: NAME` comment naming its bundle constant.
 - **data_loader.py** validates the data. Rarity and type filters apply after grading, so grades never depend on filters.
+- **teams.py** (~4 min) searches the best underground and Candy Factory teams. It and `export.py` store a fingerprint of their inputs (data and code) in their output and skip when it still matches; delete the output to force a run.
 - **export.py** (~3 min) precomputes every ranking into `docs/scores.js`, plus the formula parts the page's breakdown popup shows.
 - **docs/index.html** is one file with no build step. UI strings live in its `I18N` table, in `fr` and `en` (add both); CSS uses only the tokens declared on `:root`; the view lives in the URL hash. Data names are the game's French ones, and `D.en` maps them to English.
 
@@ -27,7 +28,7 @@ uv run rank.py --help                           # terminal rankings
 
 `master` is production: GitHub Pages serves it, so a push to `master` goes live at once. Never commit or push unless asked.
 
-The *Update data* workflow (`.github/workflows/update.yml`, run from the GitHub mobile app) does scrape, tests, teams, export and `smoke.py`, then commits `docs/scores.js`; a failed step publishes nothing. *Undo last data update* reverts the last data commit. So the whole pipeline must run unattended on a fresh bundle, and a page change ships together with a `docs/scores.js` regenerated for it.
+The *Update data* workflow (`.github/workflows/update.yml`, run from the GitHub mobile app) does scrape, tests, teams, export and `smoke.py`, then commits `docs/scores.js` and `data/teams.json`; a failed step publishes nothing. *Undo last data update* reverts the last data commit. So the whole pipeline must run unattended on a fresh bundle, and a page change ships together with a `docs/scores.js` regenerated for it.
 
 ## Reference
 
@@ -36,5 +37,5 @@ The *Update data* workflow (`.github/workflows/update.yml`, run from the GitHub 
 
 ## Conventions
 
-- A deliberate simplification gets a `ponytail:` comment naming its ceiling.
+- Comments should only be used to tell "why" for specific obscure lines, not "what" for every line
 - Commit subjects use `feat:`, `fix:`, `style:`, `chore:`; `data:` is the workflow's.
