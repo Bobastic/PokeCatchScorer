@@ -48,12 +48,13 @@ def main() -> None:
     raw = {r["id"]: r for r in json.loads((ROOT / "data" / "pokemon.json").read_text(encoding="utf-8"))}
     biome_names = {r["id"]: r["name"] for r in json.loads((ROOT / "data" / "biomes.json").read_text(encoding="utf-8"))}
     regions = json.loads((ROOT / "data" / "rules.json").read_text(encoding="utf-8"))["regions"]
+    region_of = lambda species: next(name for name, hi in regions if species <= hi)
 
     bosses = []
     for boss in sorted(data.bosses, key=lambda p: raw[p.id]["dex"]):
         info = data.boss_info[boss.id]
         scores = [sc.boss_scores(c, boss, info) for c in roster]
-        bosses.append({"id": boss.id, "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
+        bosses.append({"id": boss.id, "region": region_of(raw[boss.id]["species"]), "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
                        "counter": mv(info.counter and info.counter.name), "burst": mv(info.burst and info.burst.name),
                        **grades(scores),
                        # [best move, hit share, [status moves], share of turns on them, offense,
@@ -155,10 +156,8 @@ def main() -> None:
         "chart": {a: [sorted(g) for g in groups] for a, groups in sc.TYPE_CHART.items()},
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
         "bosses": bosses, "biomes": biomes, "tower": tower, "chasm": chasm, "league": league,
-        # Boss region tags: [name, last dex], the game's regions that have bosses (forms: dex = species x 100 + n).
-        # League fights carry their region's name.
-        "regions": [[name, hi] for k, (name, hi) in enumerate(regions) if any(g["region"] == name for g in league) or any(
-            (regions[k - 1][1] if k else 0) < (d if d < 1000 else d // 100) <= hi for d in (raw[b["id"]]["dex"] for b in bosses))],
+        # Boss region tags: [name, last dex], the game's regions that have bosses or league fights.
+        "regions": [[name, hi] for name, hi in regions if any(g["region"] == name for g in league + bosses)],
     }
     out = ROOT / "docs" / "scores.js"
     out.write_text("window.SCORES = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",

@@ -7,7 +7,7 @@ from pathlib import Path
 from scorer import BossInfo, Move, Pokemon, Stats, TYPE_CHART
 
 
-RARITIES = {"common", "uncommon", "rare", "legendary"}
+RARITIES = {"common", "uncommon", "rare", "legendary", "mega"}  # mega: megas and primals of legendaries ("Suprême").
 STATUSES = ("burn", "poison", "paralysis", "sleep", "freeze", "confusion", "tri")
 STAT_NAMES = ("hp", "attack", "defense", "special_attack", "special_defense", "speed")
 
@@ -114,7 +114,7 @@ def load_data(directory: Path) -> GameData:
         if not isinstance(rarity, str) or rarity not in RARITIES:
             raise ValueError(f"{pokemon_id}: unknown rarity {rarity!r}")
         shiny_eligible = record.get("shiny_eligible")
-        if not isinstance(shiny_eligible, bool) or rarity == "legendary" and shiny_eligible:
+        if not isinstance(shiny_eligible, bool) or rarity in ("legendary", "mega") and shiny_eligible:
             raise ValueError(f"{pokemon_id}: invalid shiny eligibility")
         name = record.get("name")
         if not isinstance(name, str) or not name:

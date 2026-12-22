@@ -24,20 +24,26 @@ from data_loader import load_data
 START, FLOORS, CAMP = 100, 500, 0.17  # Game: UNDERGROUND START_FLOORS, FLOORS, CAMP.
 FOE_DAMAGE = 0.9  # Game: ENEMY_DAMAGE.trainer (underground fights are trainer nodes).
 BAND = 50  # Floors sharing one cost table.
-POOL_TOP, POOL_SPECIALISTS = 40, 2  # Candidates: best on average, plus best per opponent.
+POOL_TOP, POOL_SPECIALISTS = 40, 2  # Candidates: best on average, plus best per opponent, megas apart.
 SEARCH_RUNS, FINAL_RUNS = 300, 2000
 
 
 def clash(a: str, b: str, rules: dict) -> bool:
     """Whether two Pokémon (ids) can't be in the same team. rules (data/rules.json, from the game's
-    team editor): one form per `single` group, base form included, and the `apart` pairs."""
+    team editor): one mega per team (its base species is another Pokémon), one form per `single`
+    group, base form included, and the `apart` pairs."""
+    if a in rules["mega"] or b in rules["mega"]:
+        return a in rules["mega"] and b in rules["mega"]
     group = a.split("-")[0]
     return (group in rules["single"] and group == b.split("-")[0]) or any(
         x == r and y in apart for r, apart in rules["apart"] for x, y in ((a, b), (b, a)))
 
 
-def stat_mult(floor: int) -> float:  # Game: Sa(), past the level-100 floor (101).
-    return 1 + max(0, min(floor, 200) - 101) * 0.007 + max(0, floor - 200) * 0.002
+def stat_mult(floor: int) -> float:
+    """Game: UNDERGROUND.FOE_RANKS, one rank (x1.15) every 50 floors from 100, up to 5, then +1% a floor."""
+    # ponytail: between two ranks the game draws one at random (guards take the higher); this is the
+    # smooth mean. The extra fights past floor 250 aren't counted: runs from 100 at rank 0 end before.
+    return sc.RANK_STAT ** min(sc.RANK_MAX, max(0, floor - 100) / 50) * (1 + max(0, floor - 100 - 50 * sc.RANK_MAX) * 0.01)
 
 
 def cost(m: sc.Pokemon, o: sc.Pokemon) -> float:
@@ -195,16 +201,19 @@ def prepare(biome_id: str) -> dict:
     # Pool, pruned at floor 100: best mean cost, each opponent's cheapest answers, best scores.
     base = [[cost(m, o) for o in foes(1)] for m in roster]
     mean = [sum(w * c for w, c in zip(weight, row)) for row in base]
-    pool = set(sorted(range(len(roster)), key=mean.__getitem__)[:POOL_TOP]) | set(by_score[:12])
-    for o in range(len(weight)):
-        pool |= set(sorted(range(len(roster)), key=lambda m: base[m][o])[:POOL_SPECIALISTS])
+    rules = json.loads((Path(__file__).parent / "data" / "rules.json").read_text(encoding="utf-8"))
+    pool = set(by_score[:12])
+    for mega in (False, True):  # One mega per team: megas must not crowd the others out of the pool.
+        group = [i for i, p in enumerate(roster) if (p.id in rules["mega"]) == mega]
+        pool |= set(sorted(group, key=mean.__getitem__)[:POOL_TOP // (2 if mega else 1)])
+        for o in range(len(weight)):
+            pool |= set(sorted(group, key=lambda m: base[m][o])[:POOL_SPECIALISTS // (2 if mega else 1)])
     pool = sorted(pool)
 
     costs = []  # Per 50-floor band, costs at its middle floor (pool members only).
     for lo in range(START, FLOORS + 1, BAND):
         opp = foes(stat_mult(lo + BAND // 2))
         costs.append({m: [cost(roster[m], o) for o in opp] for m in pool})
-    rules = json.loads((Path(__file__).parent / "data" / "rules.json").read_text(encoding="utf-8"))
     clashes = {(a, b) for a in pool for b in pool if a != b and clash(roster[a].id, roster[b].id, rules)}
     return {"id": biome_id, "types": types, "wild": len(wild), "pool": pool, "costs": costs, "clashes": clashes,
             "plan": runs(SEARCH_RUNS, len(wild), len(guards), seed=1),

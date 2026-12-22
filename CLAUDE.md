@@ -1,6 +1,6 @@
 # PokeCatch Scorer
 
-Ranks PokeCatch Pokémon (a French browser game, Gen 1–5) for each fight mode, from the game's own data, and publishes the rankings as a static page: GitHub Pages serves `docs/` as is.
+Ranks PokeCatch Pokémon (a French browser game, Gen 1–6) for each fight mode, from the game's own data, and publishes the rankings as a static page: GitHub Pages serves `docs/` as is.
 
 ## Pipeline
 
@@ -24,6 +24,8 @@ uv run rank.py --help                           # terminal rankings
 ```
 
 ## Publishing
+
+`master` is production: GitHub Pages serves it, so a push to `master` goes live at once. Never commit or push unless asked.
 
 The *Update data* workflow (`.github/workflows/update.yml`, run from the GitHub mobile app) does scrape, tests, teams, export and `smoke.py`, then commits `docs/scores.js`; a failed step publishes nothing. *Undo last data update* reverts the last data commit. So the whole pipeline must run unattended on a fresh bundle, and a page change ships together with a `docs/scores.js` regenerated for it.
 

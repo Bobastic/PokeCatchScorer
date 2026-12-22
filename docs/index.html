@@ -15,7 +15,7 @@
   --on-color: #ffffff; --on-light: #1d1d1f; --text-shadow: 0 1px 1px rgba(0, 0, 0, .35);  /* Text on colored fills. */
   --bar-o: #e8854f; --bar-d: #5b93e6; --bar-s: #4cbc8a;  /* Offense, defense, speed. */
   --f-bosses: #f07ab0; --f-biomes: #52c690; --f-tower: #6aa0f0; --f-league: #e3b341; --f-chasm: #b48cf0;  /* The Overall tab's fields. */
-  --r-common: #f2f2f2; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800;
+  --r-common: #f2f2f2; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800; --r-mega: #d6457f;
   --gold: #e3b341; --silver: #aab2c0;  /* A and B teams. */
   --c0: #f08a55; --c1: #b48cf0; --c2: #52c690; --c3: #6aa0f0; --c4: #f07ab0;  /* Formula parts. */
   --fs-1: 10px; --fs-2: 11px; --fs-3: 12px; --fs-4: 13px; --fs-5: 14px; --fs-6: 16px; --fs-7: 18px;
@@ -59,6 +59,7 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 [data-r="uncommon"] { --c: var(--r-uncommon); }
 [data-r="rare"] { --c: var(--r-rare); }
 [data-r="legendary"] { --c: var(--r-legendary); --c-ink: var(--on-light); --c-shadow: none; }
+[data-r="mega"] { --c: var(--r-mega); }
 .on-c { background: var(--c); color: var(--c-ink, var(--on-color)); text-shadow: var(--c-shadow, var(--text-shadow)); }
 .o { --bar: var(--bar-o); } .d { --bar: var(--bar-d); } .s { --bar: var(--bar-s); }
 .f-bosses { --bar: var(--f-bosses); } .f-biomes { --bar: var(--f-biomes); } .f-tower { --bar: var(--f-tower); }
@@ -298,7 +299,7 @@ const TYPE_COLORS = {
   Rock: "#B6A136", Ghost: "#735797", Dragon: "#6F35FC", Dark: "#705746", Steel: "#B7B7CE", Fairy: "#D685AD",
 };
 const STATUS_COLORS = { burn: "#f0703a", paralysis: "#e8c41c", poison: "#b65ad6", sleep: "#9aa3b5", freeze: "#6ad0f0", confusion: "#ff8fd0" };
-const RARITIES = ["common", "uncommon", "rare", "legendary"];
+const RARITIES = ["common", "uncommon", "rare", "legendary", "mega"];
 // A boss's region is its species' home region (forms: dex = species × 100 + n): [name, last dex], from the game.
 const REGIONS = D.regions;
 // Tabs the Overall score can average, and those it averages by default.
@@ -318,7 +319,7 @@ const I18N = {
     types: { Normal: "Normal", Fire: "Feu", Water: "Eau", Grass: "Plante", Electric: "Électrik", Ice: "Glace", Fighting: "Combat",
       Poison: "Poison", Ground: "Sol", Flying: "Vol", Psychic: "Psy", Bug: "Insecte", Rock: "Roche", Ghost: "Spectre",
       Dragon: "Dragon", Dark: "Ténèbres", Steel: "Acier", Fairy: "Fée" },
-    rarities: { common: "Commun", uncommon: "Peu commun", rare: "Rare", legendary: "Légendaire" },
+    rarities: { common: "Commun", uncommon: "Peu commun", rare: "Rare", legendary: "Légendaire", mega: "Suprême" },
     regions: Object.fromEntries(REGIONS.map(([k]) => [k, k])),
     statusTag: { burn: "BRÛ", paralysis: "PAR", poison: "PSN", sleep: "SOM", freeze: "GEL", confusion: "CNF" },
     status: { burn: "brûlure", paralysis: "paralysie", poison: "poison", sleep: "sommeil", freeze: "gel", confusion: "confusion", tri: "brûlure, paralysie ou gel" },
@@ -339,7 +340,7 @@ const I18N = {
     detail: { bosses: "Par boss", biomes: "Par biome", league: "Par dresseur" },
     best: "Meilleure équipe", bestTip: "Les 3 qui vont le plus loin ensemble dans ce biome, même s'ils sont dans l'équipe d'un autre biome",
     team: "Meilleures équipes (sans répétition)",
-    teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour)",
+    teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour), une seule Méga par équipe",
     sub: {
       overall: () => `moyenne des scores ${fieldList()}`,
       bosses: () => `moyenne sur les ${D.bosses.length} boss élite 5`,
@@ -413,7 +414,7 @@ const I18N = {
     short: { o: "OFF", d: "DEF", s: "SPD", ko: "KO", solo: "SOLO", bosses: "BOSS", biomes: "UNDER", tower: "TOWER", league: "LEAGUE", chasm: "CHASM" },
     grade: { o: "Offensive score", d: "Defensive score", s: "Speed" },
     types: Object.fromEntries(Object.keys(TYPE_COLORS).map(t => [t, t])),
-    rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary" },
+    rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary", mega: "Supreme" },
     regions: Object.fromEntries(REGIONS.map(([k]) => [k, D.en[k] ?? k])),
     statusTag: { burn: "BRN", paralysis: "PAR", poison: "PSN", sleep: "SLP", freeze: "FRZ", confusion: "CNF" },
     status: { burn: "burn", paralysis: "paralysis", poison: "poison", sleep: "sleep", freeze: "freeze", confusion: "confusion", tri: "burn, paralysis or freeze" },
@@ -434,7 +435,7 @@ const I18N = {
     detail: { bosses: "By boss", biomes: "By biome", league: "By trainer" },
     best: "Best team", bestTip: "The 3 that go deepest together in this biome, even if they're in another biome's team",
     team: "Best teams (no repeats)",
-    teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day)",
+    teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day), one Mega per team",
     sub: {
       overall: () => `mean of the ${fieldList()} scores`,
       bosses: () => `mean over all ${D.bosses.length} elite 5 bosses`,
@@ -534,7 +535,7 @@ function mean(list) {
 const value = (m, i) => { const ks = ["o", "d", "s"].filter(k => m[k]); return ks.reduce((a, k) => a + m[k][i], 0) / ks.length; };  // Mean of its grades.
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const bossMon = b => mons[byId[b.id]];
-const region = b => { if (b.region) return b.region; const d = bossMon(b).dex, s = d > 1000 ? Math.floor(d / 100) : d; return (REGIONS.find(([, max]) => s <= max) ?? REGIONS.at(-1))[0]; };
+const region = b => b.region;
 
 // list: the tab's bosses or biomes; grades: its {o, d, s}; score: each Pokémon's card score.
 const TABS = {

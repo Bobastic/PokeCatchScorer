@@ -182,7 +182,7 @@ def defensive_index(hp: float, incoming: float) -> float:
 # its attacks (boss_scores, in defense); elsewhere their skipped turns aren't scored, nor
 # confusion self-hits.
 STATUS_MOVE_CHANCE = 0.3  # Game: chance to use the status move while the target can get it.
-STATUS_IMMUNE = {"burn": {"Fire"}, "poison": {"Poison", "Steel"}, "freeze": {"Ice"}}
+STATUS_IMMUNE = {"burn": {"Fire"}, "poison": {"Poison", "Steel"}, "freeze": {"Ice"}, "paralysis": {"Electric"}}
 DOT, LOCK, CONFUSION = frozenset({"burn", "poison"}), frozenset({"sleep", "freeze"}), frozenset({"confusion"})
 MAJOR = frozenset({"burn", "poison", "paralysis", "sleep", "freeze"})  # One at a time; confusion stacks on top.
 CONFUSION_TURNS = (2, 3, 4, 5)  # Game: 2 + 0-3 of the confused mon's actions, uniform.

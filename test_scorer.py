@@ -362,7 +362,7 @@ class TeamRunTests(unittest.TestCase):
 
     def test_clash(self):
         from teams import clash as clash_with
-        rules = {"single": ["arceus", "kyurem", "rotom"],  # As scraped: data/rules.json.
+        rules = {"mega": ["tyranitar-mega", "kyogre-primal"], "single": ["arceus", "kyurem", "rotom"],  # As scraped: data/rules.json.
                  "apart": [["reshiram", ["kyurem", "kyurem-white"]], ["zekrom", ["kyurem", "kyurem-black"]]]}
         clash = lambda a, b: clash_with(a, b, rules)
         self.assertTrue(clash("arceus", "arceus-fire"))
@@ -372,6 +372,8 @@ class TeamRunTests(unittest.TestCase):
         self.assertFalse(clash("reshiram", "kyurem-black"))
         self.assertFalse(clash("reshiram", "zekrom"))
         self.assertFalse(clash("castform-sunny", "castform-rainy"))  # Not a single-form group.
+        self.assertTrue(clash("tyranitar-mega", "kyogre-primal"))  # One mega per team.
+        self.assertFalse(clash("tyranitar-mega", "tyranitar"))
 
 
 class ChapterTests(unittest.TestCase):
