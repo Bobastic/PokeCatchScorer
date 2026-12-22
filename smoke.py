@@ -1,5 +1,5 @@
 """Pre-publish check for a fresh docs/scores.js (CI runs it before committing):
-the roster, bosses, biomes and league didn't shrink against git HEAD, and the page renders
+the roster, bosses, mega raids, biomes and league didn't shrink against git HEAD, and the page renders
 every tab, boss region and language without a JavaScript error.
 
   uv run --with playwright python smoke.py   # once: uv run --with playwright playwright install chromium
@@ -23,7 +23,7 @@ def main():
     new = scores((PAGE.parent / "scores.js").read_text(encoding="utf-8"))
     old = scores(subprocess.run(["git", "show", "HEAD:docs/scores.js"], capture_output=True, text=True,
                                 encoding="utf-8", check=True).stdout)
-    for key in ("pokemon", "bosses", "biomes", "league"):
+    for key in ("pokemon", "bosses", "raids", "biomes", "league"):
         print(f"{key}: {len(old.get(key, []))} -> {len(new[key])}")
         assert len(new[key]) >= len(old.get(key, [])), f"fewer {key} than the published page: bundle changed?"
 
@@ -36,6 +36,8 @@ def main():
         for lang in ("fr", "en"):
             page.click(f"#lang [data-v={lang}]")
             for tab in page.locator("nav [data-tab]").all():
+                if not tab.is_visible():  # In the Elite menu.
+                    page.click("#elite")
                 tab.click()
                 assert page.locator("#rows [data-i]").count(), f"empty {tab.get_attribute('data-tab')} tab"
                 for _ in range(2 if page.locator("#agg").is_visible() else 0):  # Max, then back.

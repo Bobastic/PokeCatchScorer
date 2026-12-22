@@ -14,7 +14,7 @@
   --accent: #e25a50;
   --on-color: #ffffff; --on-light: #1d1d1f; --text-shadow: 0 1px 1px rgba(0, 0, 0, .35);  /* Text on colored fills. */
   --bar-o: #e8854f; --bar-d: #5b93e6; --bar-s: #4cbc8a;  /* Offense, defense, speed. */
-  --f-bosses: #f07ab0; --f-biomes: #52c690; --f-tower: #6aa0f0; --f-league: #e3b341; --f-chasm: #b48cf0;  /* The Overall tab's fields. */
+  --f-bosses: #f07ab0; --f-biomes: #52c690; --f-tower: #6aa0f0; --f-league: #e3b341; --f-raids: #f0825a; --f-chasm: #b48cf0;  /* The Overall tab's fields. */
   --r-common: #f2f2f2; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800; --r-mega: #d6457f;
   --gold: #e3b341; --silver: #aab2c0;  /* A and B teams. */
   --c0: #f08a55; --c1: #b48cf0; --c2: #52c690; --c3: #6aa0f0; --c4: #f07ab0;  /* Formula parts. */
@@ -28,7 +28,7 @@
   --bg: #f6f5f2; --panel: #ffffff; --ink: #1d1d1f; --muted: #6b6b70; --line: #e4e2dc; --track: #efede7; --hover: #faf8f3;
   --accent: #d6453d;
   --bar-o: #e0713b; --bar-d: #3d7bd6; --bar-s: #3aa676;
-  --f-bosses: #c2417a; --f-biomes: #23935f; --f-tower: #2f6fcf; --f-league: #c08a12; --f-chasm: #8a55d0;
+  --f-bosses: #c2417a; --f-biomes: #23935f; --f-tower: #2f6fcf; --f-league: #c08a12; --f-raids: #c4501f; --f-chasm: #8a55d0;
   --r-common: #c4c4c8;
   --gold: #c08a12; --silver: #8a93a3;
   --c0: #d4602a; --c1: #8a55d0; --c2: #23935f; --c3: #2f6fcf; --c4: #c2417a;
@@ -63,7 +63,7 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .on-c { background: var(--c); color: var(--c-ink, var(--on-color)); text-shadow: var(--c-shadow, var(--text-shadow)); }
 .o { --bar: var(--bar-o); } .d { --bar: var(--bar-d); } .s { --bar: var(--bar-s); }
 .f-bosses { --bar: var(--f-bosses); } .f-biomes { --bar: var(--f-biomes); } .f-tower { --bar: var(--f-tower); }
-.f-league { --bar: var(--f-league); } .f-chasm { --bar: var(--f-chasm); }
+.f-league { --bar: var(--f-league); } .f-raids { --bar: var(--f-raids); } .f-chasm { --bar: var(--f-chasm); }
 .c0 { color: var(--c0); } .c1 { color: var(--c1); } .c2 { color: var(--c2); } .c3 { color: var(--c3); } .c4 { color: var(--c4); }
 
 /* Controls: toggle tags and outlined buttons share one height. */
@@ -144,7 +144,15 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 header.top { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 nav { display: flex; gap: 2px; }
 nav button { border: 0; color: var(--muted); font-weight: 600; padding: 9px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
-nav button[aria-selected="true"] { color: var(--ink); border-color: var(--accent); }
+nav button[aria-selected="true"], nav button.on { color: var(--ink); border-color: var(--accent); }
+/* Tab icon: a game item sprite (--ico, set from ICONS) at its native size, its padding cropped. */
+nav button { display: inline-flex; align-items: center; gap: 5px; }
+nav button::before { content: ""; width: 26px; height: 26px; margin: -5px 0; background: var(--ico) center no-repeat; image-rendering: pixelated; }
+.menu { position: fixed; inset: auto; margin: 0; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--rad-2); }
+.menu:popover-open { display: grid; gap: 2px; }
+.menu button { text-align: left; margin: 0; padding: 7px 12px; border: 0; border-radius: var(--rad-1); }
+.menu button:hover { background: var(--hover); color: var(--ink); }
+.menu button[aria-selected="true"] { background: var(--accent); color: var(--on-color); }
 #built { margin-left: auto; }
 .info { border: 1px solid var(--line); border-radius: 50%; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
 .theme { border: 0; padding: 0 2px; font-size: var(--fs-6); line-height: 1; color: var(--muted); }
@@ -277,10 +285,14 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
     <h1><img src="icon.png" alt="" width="28" height="28">PokeCatch Scorer <span class="muted" id="version"></span></h1>
     <nav role="tablist">
       <button role="tab" data-tab="overall" data-t="tabs.overall"></button>
-      <button role="tab" data-tab="bosses" data-t="tabs.bosses"></button>
+      <button id="elite" popovertarget="elite-menu" aria-haspopup="true"></button>
+      <div class="menu" id="elite-menu" popover>
+        <button role="tab" data-tab="bosses" data-t="tabs.bosses"></button>
+        <button role="tab" data-tab="league" data-t="tabs.league"></button>
+        <button role="tab" data-tab="raids" data-t="tabs.raids"></button>
+      </div>
       <button role="tab" data-tab="biomes" data-t="tabs.biomes"></button>
       <button role="tab" data-tab="tower" data-t="tabs.tower"></button>
-      <button role="tab" data-tab="league" data-t="tabs.league"></button>
       <button role="tab" data-tab="chasm" data-t="tabs.chasm"></button>
     </nav>
     <span class="muted" id="built"></span>
@@ -322,8 +334,8 @@ const STATUS_COLORS = { burn: "#f0703a", paralysis: "#e8c41c", poison: "#b65ad6"
 const RARITIES = ["common", "uncommon", "rare", "legendary", "mega"];
 // A boss's region is its species' home region (forms: dex = species × 100 + n): [name, last dex], from the game.
 const REGIONS = D.regions;
-// Tabs the Overall score can average, and those it averages by default.
-const FIELDS = ["bosses", "biomes", "tower", "league", "chasm"], DEF_FIELDS = ["bosses", "biomes", "tower"];
+// Tabs the Overall score can average, in nav order, and those it averages by default.
+const FIELDS = ["bosses", "league", "raids", "biomes", "tower", "chasm"], DEF_FIELDS = ["bosses", "biomes", "tower"];
 // Bosses and Underground tabs' first cards; cards per +/−; Tower and Overall cards.
 const TOP = 20, STEP = 10, LONG = 50;
 // Bosses or biomes per page: 2 on a phone (same breakpoint as the CSS).
@@ -333,8 +345,8 @@ const PHONE = matchMedia("(max-width: 640px)"), page = () => PHONE.matches ? 2 :
 const I18N = {
   fr: {
     locale: "fr-FR", pct: " %",
-    tabs: { overall: "Général", bosses: "Boss", biomes: "Souterrain", tower: "Tour", league: "Ligue", chasm: "Carry Grotte Cyclopéenne" },
-    short: { o: "OFF", d: "DÉF", s: "VIT", ko: "K.O.", bosses: "BOSS", biomes: "SOUT", tower: "TOUR", league: "LIGUE", chasm: "GROT" },
+    tabs: { overall: "Général", bosses: "Boss", biomes: "Souterrain", tower: "Tour", league: "Ligue", raids: "Raids Méga", chasm: "Carry Grotte Cyclopéenne" },
+    short: { o: "OFF", d: "DÉF", s: "VIT", ko: "K.O.", bosses: "BOSS", biomes: "SOUT", tower: "TOUR", league: "LIGUE", raids: "RAID", chasm: "GROT" },
     grade: { o: "Puissance offensive", d: "Puissance défensive", s: "Vitesse" },
     types: { Normal: "Normal", Fire: "Feu", Water: "Eau", Grass: "Plante", Electric: "Électrik", Ice: "Glace", Fighting: "Combat",
       Poison: "Poison", Ground: "Sol", Flying: "Vol", Psychic: "Psy", Bug: "Insecte", Rock: "Roche", Ghost: "Spectre",
@@ -347,6 +359,7 @@ const I18N = {
     stats: ["PV", "ATQ", "DÉF", "A.SP", "D.SP", "VIT"],
     tok: { hp: "PV", hit: "coup", use: "statut", dot: "dot", counter: "riposte", burst: "rafale", lock: "blocage", para: "para", conf: "conf",
       rounds: "tours", damage: "dégâts", faster: "devancés", actions: "actions", deaths: "K.O." },
+    elite: "Élite",
     ui: {
       built: d => `Données du ${d}`, search: "Chercher…", type: "Type", rarity: "Rareté", region: "Région", fields: "Modes comptés", agg: "Classer par meilleur combat", balance: "Poids des notes", cut1: "Poids de l'attaque", cut2: "Poids de la vitesse et de la défense", reset: "Réinitialiser les filtres et le curseur", theme: "Thème clair / sombre",
       prev: "Précédent", next: "Suivant", close: "Fermer", def: "Défense", weak: "Faible", resist: "Résiste", immune: "Immunisé",
@@ -357,18 +370,20 @@ const I18N = {
     },
     top: n => `Top ${n}`, ranking: n => `Classement · ${n} Pokémon`, more: n => `Afficher ${n} de plus`, less: n => `Afficher ${n} de moins`, empty: "Aucun Pokémon ne correspond à ces filtres.",
     balanceTip: { bosses: "Poids de l'attaque et de la défense dans le score des boss (par défaut 2 pour 1 : tuer vite permet plus d'essais par heure)",
+      raids: "Poids de l'attaque et de la défense dans le score des raids Méga (par défaut 2 pour 1, comme les boss)",
       biomes: "Poids de l'attaque et de la défense dans le score du Souterrain (par défaut 1 pour 1 : les PV se gardent d'un combat à l'autre). Ne change pas les meilleures équipes",
       league: "Poids de l'attaque et de la défense dans le score de la Ligue (par défaut 1 pour 1, le plus proche des PV perdus en battant seul toute l'équipe)",
       tower: "Poids de l'attaque, de la vitesse et de la défense dans le score de la Tour (par défaut un tiers chacun)" },
     agg: { mean: "Moyenne", max: "Max" }, aggTip: { mean: "Favorise les Pokémon bons partout", max: "Favorise les spécialistes : seul leur meilleur combat compte" },
     score: "Score", shiny: "chromatique ×1,1", back: "← vue d'ensemble",
-    detail: { bosses: "Par boss", biomes: "Par biome", league: "Par dresseur" },
+    detail: { bosses: "Par boss", raids: "Par raid", biomes: "Par biome", league: "Par dresseur" },
     best: "Meilleure équipe", bestTip: "Les 3 qui vont le plus loin ensemble dans ce biome, même s'ils sont dans l'équipe d'un autre biome",
     team: "Meilleures équipes (sans répétition)",
     teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour), une seule Méga par équipe",
     sub: {
       overall: () => `moyenne des scores ${fieldList()}`,
       bosses: () => `${isMax() ? "meilleur score parmi" : "moyenne sur"} les ${D.bosses.length} boss élite 5`,
+      raids: () => `${isMax() ? "meilleur score parmi" : "moyenne sur"} les ${D.raids.length} raids Méga légendaires, élite 5 · un par semaine, le mardi · un seul légendaire par équipe en élite`,
       biomes: () => `${isMax() ? "meilleur score parmi" : "moyenne sur"} les ${D.biomes.length} biomes · notes individuelles, chaque Pokémon évalué seul`,
       tower: () => `${D.tower.opponents} adversaires possibles, pondérés par leur fréquence · un étage sur 10 est un étage de boss : l'un des 8 plus forts de ses types`,
       chasm: () => `un seul Pokémon de rang ${C.rank} · ${nf(C.opponents, 1)} adversaires en moyenne + les ${C.team.length} de ${C.leader} · ` +
@@ -426,7 +441,7 @@ const I18N = {
     },
     fields: { ctx: "Score = moyenne des modes choisis", click: "Cliquez sur un mode pour son détail." },
     mean: {
-      units: { bosses: ["boss", "boss"], biomes: ["biome", "biomes"], league: ["dresseur", "dresseurs"] },
+      units: { bosses: ["boss", "boss"], raids: ["raid", "raids"], biomes: ["biome", "biomes"], league: ["dresseur", "dresseurs"] },
       ctx: (n, many) => `Score = ${isMax() ? "meilleur parmi" : "moyenne sur"} ${n} ${many}`,
       desc: one => isMax() ? `Sa note sur son meilleur ${one} : un spécialiste passe devant un Pokémon bon partout.`
         : `Sa note moyenne sur chaque ${one} : un Pokémon bon partout passe devant un spécialiste.`,
@@ -438,8 +453,8 @@ const I18N = {
   },
   en: {
     locale: "en-GB", pct: "%",
-    tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", tower: "Tower", league: "Elite 4", chasm: "Giant Chasm Carry" },
-    short: { o: "OFF", d: "DEF", s: "SPD", ko: "KO", bosses: "BOSS", biomes: "UNDER", tower: "TOWER", league: "ELITE 4", chasm: "CHASM" },
+    tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", tower: "Tower", league: "Elite 4", raids: "Mega raids", chasm: "Giant Chasm Carry" },
+    short: { o: "OFF", d: "DEF", s: "SPD", ko: "KO", bosses: "BOSS", biomes: "UNDER", tower: "TOWER", league: "ELITE 4", raids: "RAID", chasm: "CHASM" },
     grade: { o: "Offensive score", d: "Defensive score", s: "Speed" },
     types: Object.fromEntries(Object.keys(TYPE_COLORS).map(t => [t, t])),
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary", mega: "Supreme" },
@@ -450,6 +465,7 @@ const I18N = {
     stats: ["HP", "ATK", "DEF", "SPA", "SPD", "SPE"],
     tok: { hp: "HP", hit: "hit", use: "use", dot: "dot", counter: "counter", burst: "burst", lock: "lock", para: "para", conf: "conf",
       rounds: "rounds", damage: "damage", faster: "faster", actions: "actions", deaths: "KOs" },
+    elite: "Elite",
     ui: {
       built: d => `Data built ${d}`, search: "Search…", type: "Type", rarity: "Rarity", region: "Region", fields: "Counted modes", agg: "Rank by best fight", balance: "Weight of the grades", cut1: "Weight of offense", cut2: "Weight of speed and defense", reset: "Reset filters and the slider", theme: "Light / dark theme",
       prev: "Previous", next: "Next", close: "Close", def: "Defense", weak: "Weak", resist: "Resists", immune: "Immune",
@@ -460,18 +476,20 @@ const I18N = {
     },
     top: n => `Top ${n}`, ranking: n => `Ranking · ${n} Pokémon`, more: n => `Show ${n} more`, less: n => `Show ${n} fewer`, empty: "No Pokémon match these filters.",
     balanceTip: { bosses: "Weight of offense and defense in the boss score (default 2 to 1: faster kills mean more tries per hour)",
+      raids: "Weight of offense and defense in the mega raid score (default 2 to 1, like the bosses)",
       biomes: "Weight of offense and defense in the Underground score (default 1 to 1: HP carries over between fights). Doesn't change the best teams",
       league: "Weight of offense and defense in the Elite 4 score (default 1 to 1, the closest to the HP lost beating the whole team alone)",
       tower: "Weight of offense, speed and defense in the Tower score (default one third each)" },
     agg: { mean: "Average", max: "Max" }, aggTip: { mean: "Favors Pokémon that are good everywhere", max: "Favors specialists: only their best fight counts" },
     score: "Score", shiny: "shiny ×1.1", back: "← overview",
-    detail: { bosses: "By boss", biomes: "By biome", league: "By trainer" },
+    detail: { bosses: "By boss", raids: "By raid", biomes: "By biome", league: "By trainer" },
     best: "Best team", bestTip: "The 3 that go deepest together in this biome, even if they're in another biome's team",
     team: "Best teams (no repeats)",
     teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day), one Mega per team",
     sub: {
       overall: () => `average of the ${fieldList()} scores`,
       bosses: () => `${isMax() ? "best score among" : "average over"} all ${D.bosses.length} elite 5 bosses`,
+      raids: () => `${isMax() ? "best score among" : "average over"} all ${D.raids.length} legendary mega raids at elite 5 · one a week, on Tuesdays · one legendary per team in elite`,
       biomes: () => `${isMax() ? "best score among" : "average over"} all ${D.biomes.length} biomes · individual grades, each Pokémon rated on its own`,
       tower: () => `${D.tower.opponents} possible opponents, weighted by how often each shows up · every 10th floor is a boss floor: one of the 8 strongest of its types`,
       chasm: () => `single rank ${C.rank} Pokémon · ${nf(C.opponents, 1)} opponents on average + ${C.leader}'s ${C.team.length} · ` +
@@ -529,7 +547,7 @@ const I18N = {
     },
     fields: { ctx: "Score = average of the chosen modes", click: "Click one for its breakdown." },
     mean: {
-      units: { bosses: ["boss", "bosses"], biomes: ["biome", "biomes"], league: ["trainer", "trainers"] },
+      units: { bosses: ["boss", "bosses"], raids: ["raid", "raids"], biomes: ["biome", "biomes"], league: ["trainer", "trainers"] },
       ctx: (n, many) => `Score = ${isMax() ? "best of" : "average over"} ${n} ${many}`,
       desc: one => isMax() ? `Its grade against its best ${one}, so a specialist ranks above a Pokémon that's good everywhere.`
         : `Its average grade over every ${one}, so a Pokémon that's good everywhere ranks above a specialist.`,
@@ -571,7 +589,7 @@ function mean(list) {
 }
 // Mean of its grades; in the tabs with a slider (f: the tab), weighted by its cuts, state.cuts[f]:
 // offense before the first, defense after the last, speed between the two (Tower).
-const PARTS = 12, DEF_CUTS = { bosses: [8], biomes: [6], tower: [4, 8], league: [6] };  // Twelfths hit 1:1, 2:1, 3:1 and thirds exactly.
+const PARTS = 12, DEF_CUTS = { bosses: [8], raids: [8], biomes: [6], tower: [4, 8], league: [6] };  // Twelfths hit 1:1, 2:1, 3:1 and thirds exactly.
 for (const f in DEF_CUTS) for (const m of [D[f]].flat()) m.f = f;
 const value = (m, i) => {
   if (m.f) {
@@ -588,6 +606,7 @@ function best(list) {
 }
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const bossMon = b => mons[byId[b.id]];
+const isBoss = () => state.tab === "bosses" || state.tab === "raids";  // Both hold boss fights (bossBody).
 const matchup = m => m.name || bossMon(m).name;  // Its boss, biome or trainer.
 const region = b => b.region;
 
@@ -595,11 +614,17 @@ const region = b => b.region;
 const TABS = {
   overall: { list: [], top: LONG },
   bosses: { list: D.bosses, top: TOP },
+  raids: { list: D.raids, top: TOP },  // Not in Overall by default: one a week.
   biomes: { list: D.biomes, top: TOP },
   tower: { list: [], grades: D.tower, top: LONG },
   league: { list: D.league, top: TOP },  // Not in Overall by default.
   chasm: { list: [], grades: C, top: LONG },  // Not in Overall by default: one niche run.
 };
+// Game item sprites: Town Map, Master Ball, King's Rock, Mega symbol, Explorer Kit, Vs. Recorder, DNA Splicers (found in the Giant Chasm); the Elite menu's medal.
+const ICONS = { overall: "ui/town-map", bosses: "items/master-ball", league: "items/kings-rock", raids: "ui/mega-symbol",
+  biomes: "ui/explorer-kit", tower: "ui/vs-recorder", chasm: "items/dna-splicers", elite: "ui/medal-gold" };
+const setIcon = (el, k) => el.style.setProperty("--ico", `url(https://pokecatch-online.pages.dev/assets/${ICONS[k]}.png)`);
+document.querySelectorAll("nav [data-tab]").forEach(b => setIcon(b, b.dataset.tab));
 const AGG = { mean, max: best };
 function tally(f) {  // Again when its slider moves.
   const tab = TABS[f];
@@ -615,8 +640,9 @@ function aggregate() {
 }
 const fieldList = () => new Intl.ListFormat(T.locale).format(state.fields.map(f => T.tabs[f]));
 // Column header, per boss or biome.
+const bossHead = b => `${sprite(bossMon(b), 40)}<div class="nm"><h3>${esc(bossMon(b).name)}</h3>${chips(bossMon(b).types, "sm")}</div>`;
 const HEAD = {
-  bosses: b => `${sprite(bossMon(b), 40)}<div class="nm"><h3>${esc(bossMon(b).name)}</h3>${chips(bossMon(b).types, "sm")}</div>`,
+  bosses: bossHead, raids: bossHead,
   biomes: b => `<div class="nm center"><h3>${esc(b.name)}</h3>${chips(b.types, "sm")}</div>`,
   league: g => `<div class="nm center"><h3>${esc(g.name)}${g.champion ? ` <span class="badge">${T.league.champion}</span>` : ""}</h3>${chips(g.types, "sm")}</div>`,
 };
@@ -659,7 +685,7 @@ function writeHash() {
 }
 
 function row(m, i, r) {
-  const p = mons[i], sts = state.tab === "bosses" ? m.x[i][2] : [];
+  const p = mons[i], sts = isBoss() ? m.x[i][2] : [];
   const tip = [`#${r + 1} ${p.name}`, ...["o", "d"].filter(k => m[k]).map(k => `${T.grade[k]} ${nf(m[k][i])}`), ...sts.map(j => "+" + D.moves[j])].join(" · ");
   return `<li data-i="${i}" data-r="${p.rarity}" title="${esc(tip)}">${sprite(p, 24)}<span class="who"><span class="name">${esc(p.name)}` +
     sts.map(j => statusBadge(D.mdata[j][3], D.moves[j])).join("") + `</span><span class="pill">${nf(value(m, i))}</span></span></li>`;
@@ -678,7 +704,11 @@ function render() {
   // [label, bar class, values] per gauge.
   const gauges = tab.grades ? ["o", "d", "s"].filter(k => tab.grades[k]).map(k => [T.short[state.tab === "chasm" ? "ko" : k], k, tab.grades[k]])
     : state.fields.map(f => [T.short[f], "f-" + f, TABS[f].score]);
-  document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
+  document.querySelectorAll("nav [data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
+  const elite = !!$("elite-menu").querySelector(`[data-tab=${state.tab}]`);  // The menu's button names the open tab.
+  $("elite").classList.toggle("on", elite);
+  $("elite").textContent = `${T.elite}${elite ? ` · ${T.tabs[state.tab]}` : ""} ▾`;
+  setIcon($("elite"), elite ? state.tab : "elite");
   $("regions").hidden = state.tab !== "bosses" && state.tab !== "league";
   $("fields").hidden = state.tab !== "overall";
   $("agg").hidden = !paged;
@@ -742,7 +772,7 @@ function render() {
   $("detail-sec").hidden = !paged;
   if (!paged) return writeHash();
   $("detail-title").textContent = T.detail[state.tab];
-  const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => state.tab === "biomes" || region(m) === state.region);
+  const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => state.tab === "biomes" || state.tab === "raids" || region(m) === state.region);
   const per = page(), pages = Math.ceil(fights.length / per);
   state.page = Math.max(0, Math.min(state.page, pages - 1));
   $("pager").hidden = pages < 2;
@@ -779,7 +809,17 @@ const fold = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
 const set = patch => { Object.assign(state, patch); state.n = TABS[state.tab].top; render(); };
 const lazy = new IntersectionObserver(([e]) => { if (e.isIntersecting) { state.n += LONG; render(); } }, { rootMargin: "600px" });
-document.querySelector("nav").onclick = e => e.target.dataset.tab && set({ tab: e.target.dataset.tab, page: 0 });
+document.querySelector("nav").onclick = e => {
+  if (!e.target.dataset.tab) return;
+  $("elite-menu").hidePopover();
+  set({ tab: e.target.dataset.tab, page: 0 });
+};
+$("elite-menu").ontoggle = e => {  // Under its button; the top layer isn't clipped by the phone's scrolling nav.
+  if (e.newState !== "open") return;
+  const r = $("elite").getBoundingClientRect();
+  e.target.style.left = Math.max(8, Math.min(r.left, innerWidth - e.target.offsetWidth - 8)) + "px";
+  e.target.style.top = r.bottom + "px";
+};
 $("regions").onclick = e => e.target.dataset.v && set({ region: e.target.dataset.v, page: 0 });
 $("fields").onclick = e => {  // Never empty: the last mode stays on.
   const fields = e.target.dataset.v && FIELDS.filter(f => toggle(state.fields, e.target.dataset.v).includes(f));
@@ -913,7 +953,7 @@ function meanBody(tab, i) {
   const t = T.mean, [one, many] = t.units[state.tab];
   const scores = tab.list.map((m, mi) => [mi, value(m, i)]).sort((a, b) => b[1] - a[1]);
   const line = ([mi, v]) => {
-    const m = tab.list[mi], b = state.tab === "bosses" && bossMon(m);
+    const m = tab.list[mi], b = isBoss() && bossMon(m);
     return `${b ? sprite(b, 24) : "<span></span>"}<span><button class="link" data-m="${mi}">${esc(b ? b.name : m.name)}</button></span><span class="pill">${nf(v)}</span>`;
   };
   const n = Math.min(5, Math.floor(scores.length / 2));
@@ -946,7 +986,7 @@ function openDetail(i, mi) {
     : state.tab === "chasm" ? chasmBody(i)
     : state.tab === "overall" ? fieldsBody(i)
     : mi == null ? meanBody(tab, i)
-    : state.tab === "bosses" ? bossBody(tab.list[mi], i)
+    : isBoss() ? bossBody(tab.list[mi], i)
     : state.tab === "league" ? leagueBody(tab.list[mi], i)
     : poolBody(tab.list[mi], i, T.pool.biomeCtx(esc(tab.list[mi].name), K.fights + 1), T.pool.inBiome);
   const back = mi != null && tab.list.length;

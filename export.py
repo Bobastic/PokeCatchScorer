@@ -50,11 +50,11 @@ def main() -> None:
     regions = json.loads((ROOT / "data" / "rules.json").read_text(encoding="utf-8"))["regions"]
     region_of = lambda species: next(name for name, hi in regions if species <= hi)
 
-    bosses = []
+    bosses, raids = [], []
     for boss in sorted(data.bosses, key=lambda p: raw[p.id]["dex"]):
         info = data.boss_info[boss.id]
         scores = [sc.boss_scores(c, boss, info) for c in roster]
-        bosses.append({"id": boss.id, "region": region_of(raw[boss.id]["species"]), "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
+        (raids if info.raid else bosses).append({"id": boss.id, "region": region_of(raw[boss.id]["species"]), "hp": info.hp, "bhp": round(sc.boss_hp(boss, info)),
                        "counter": mv(info.counter and info.counter.name), "burst": mv(info.burst and info.burst.name),
                        **grades(scores),
                        # [best move, hit share, [status moves], share of turns on them, offense,
@@ -159,7 +159,7 @@ def main() -> None:
         # Attacking type: [super-effective targets, resisted targets, immune targets], for the type chip popup.
         "chart": {a: [sorted(g) for g in groups] for a, groups in sc.TYPE_CHART.items()},
         "en": json.loads((ROOT / "data" / "names-en.json").read_text(encoding="utf-8")),  # French -> English names.
-        "bosses": bosses, "biomes": biomes, "tower": tower, "chasm": chasm, "league": league,
+        "bosses": bosses, "raids": raids, "biomes": biomes, "tower": tower, "chasm": chasm, "league": league,
         # Boss region tags: [name, last dex], the game's regions that have bosses or league fights.
         "regions": [[name, hi] for name, hi in regions if any(g["region"] == name for g in league + bosses)],
     }

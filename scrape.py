@@ -596,14 +596,13 @@ def build(src: str):
             "moves": mv + st,  # status moves last, in the game's learn order
             "sprite_bounds": bounds.get(f"assets/pokemon/{p['id']}.png"),
         })
-    # Bosses: the elite tier-5 fight of every legendary zone and roaming legendary (a.LegendZones
-    # ZONES / ROAM_ZONES). Elite fights are zone fights; eliteKnobs(): hp = ELITE.BASE.hp x the
+    # Bosses: the elite tier-5 fight of every legendary zone, weekly mega raid and roaming legendary
+    # (a.LegendZones ZONES / MEGA_ZONES / ROAM_ZONES). Elite fights are zone fights; eliteKnobs(): hp = ELITE.BASE.hp x the
     # form's (else the zone's) ELITE_ADJ x ELITE.HP, the zone's own hp being for the capture fight.
-    # Mega raids (MEGA_ZONES) aren't scored.
     lz, elite = cfg["LEGEND_ZONE"], cfg["ELITE"]
     assert (lz["COUNTER"], lz["RAGE"], lz["BURST"]) == (0.3, 8, 1), "boss rules changed: update scorer.py"
     assert (elite["HURT"]["5"], elite["RESIST"]["5"]) == (60, 0.6), "elite 5 rules changed: update scorer.py"
-    export = re.search(r"a\.LegendZones=\{ZONES:([\w$]+),.*?ROAM_ZONES:([\w$]+)", src)
+    export = re.search(r"a\.LegendZones=\{ZONES:([\w$]+),.*?MEGA_ZONES:([\w$]+),.*?ROAM_ZONES:([\w$]+)", src)
     adj_name = re.search(r"ELITE_ADJ:([\w$]+)", src[export.start():]).group(1)
     adj = literal_after(src, f"{adj_name}=", src.rindex(f"{adj_name}={{", 0, export.start()))
     out_bosses = []
@@ -631,6 +630,8 @@ def build(src: str):
                     continue
                 hp = elite["BASE"]["hp"] * (adj.get(str(form)) or adj.get(str(zone["id"])) or [[1, 1]] * 5)[4][0]
                 boss = {"id": by_dex[form]["id"], "hp": round(hp * elite["HP"]["5"], 4)}
+                if zone.get("mega"):
+                    boss["raid"] = True
                 for key in ("counter", "burst"):
                     if zone.get(key):
                         assert battle_power(zone[key]) > 0, f"{zone[key]} is not a damaging move"
@@ -838,7 +839,7 @@ def main():
                                                              *(g["leader"] for g in league),
                                                              *(name for name, _ in rules["regions"])]))
     counts = {r: sum(p["rarity"] == r for p in pokemon) for r in ("common", "uncommon", "rare", "legendary", "mega")}
-    print(f"{len(pokemon)} pokemon {counts}, {len(moves)} moves, {len(biomes)} biomes, {len(bosses)} bosses -> {OUT}")
+    print(f"{len(pokemon)} pokemon {counts}, {len(moves)} moves, {len(biomes)} biomes, {len(bosses)} bosses ({sum(b.get("raid", False) for b in bosses)} mega raids) -> {OUT}")
 
 
 if __name__ == "__main__":

@@ -293,6 +293,8 @@ class ScoringTests(unittest.TestCase):
             self.assertEqual(data.filter_pokemon(rarity="rare", pokemon_type="Ice"), (lapras,))
             self.assertEqual(data.bosses, (suicune,))
             self.assertEqual(data.boss_info["suicune"].burst.name, "Surf")
+            write([{**record, "rarity": "mega"}], boss_records=[*bosses, {"id": "lapras", "hp": 4.5, "raid": True}])
+            self.assertTrue(load_data(target).boss_info["lapras"].raid)
             for broken, error in (({"moves": ["missing-move"]}, "unknown move id"),
                                   ({"moves": [["surf"]]}, "distinct move ids"),
                                   ({"rarity": None}, "unknown rarity"),
@@ -307,7 +309,7 @@ class ScoringTests(unittest.TestCase):
             write([record], [{**biomes[0], "guards": ["nobody"]}])
             with self.assertRaisesRegex(ValueError, "guards"):
                 load_data(target)
-            for broken in ({"id": "lapras"}, {"counter": "missing-move"}, {"hp": 0}):
+            for broken in ({"id": "lapras"}, {"raid": True}, {"counter": "missing-move"}, {"hp": 0}):
                 write([record], biomes, [{**bosses[0], **broken}])
                 with self.assertRaises(ValueError):
                     load_data(target)

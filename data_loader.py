@@ -18,7 +18,7 @@ class GameData:
     moves: dict[str, Move]
     biomes: dict[str, tuple[str, ...]]
     guards: dict[str, tuple[Pokemon, ...]]  # Per biome; empty when the data has none.
-    boss_info: dict[str, BossInfo]  # Elite-5 boss fights (legendary zones and roaming legendaries).
+    boss_info: dict[str, BossInfo]  # Elite-5 boss fights (legendary zones, roaming legendaries and mega raids).
 
     @property
     def bosses(self) -> tuple[Pokemon, ...]:
@@ -152,13 +152,15 @@ def load_data(directory: Path) -> GameData:
     boss_info: dict[str, BossInfo] = {}
     for record in _records(directory / "bosses.json"):
         boss_id = _id(record, "boss")
-        if boss_id not in by_id or not by_id[boss_id].legendary or boss_id in boss_info:
-            raise ValueError(f"{boss_id}: bosses must be distinct legendary pokemon ids")
+        raid = record.get("raid", False)
+        if (not isinstance(raid, bool) or boss_id not in by_id or boss_id in boss_info
+                or by_id[boss_id].rarity != ("mega" if raid else "legendary")):
+            raise ValueError(f"{boss_id}: bosses must be distinct legendary pokemon ids (raids: mega)")
         special = {}
         for key in ("counter", "burst"):
             move_id = record.get(key)
             if move_id is not None and (move_id not in moves or moves[move_id].category == "status"):
                 raise ValueError(f"{boss_id}: {key} must be a known damaging move")
             special[key] = moves[move_id] if move_id else None
-        boss_info[boss_id] = BossInfo(hp=_number(record.get("hp"), f"{boss_id}.hp"), **special)
+        boss_info[boss_id] = BossInfo(hp=_number(record.get("hp"), f"{boss_id}.hp"), raid=raid, **special)
     return GameData(tuple(pokemon), moves, biomes, guards, boss_info)

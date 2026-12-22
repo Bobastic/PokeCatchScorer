@@ -284,6 +284,7 @@ class BossInfo:
     counter: Move | None = None  # Zone-defined counter move, if any.
     burst: Move | None = None  # Zone-defined burst move, if any.
     hp: float = 3.0  # Elite-5 HP multiplier (game: eliteKnobs().hp).
+    raid: bool = False  # Weekly mega raid (game: MEGA_ZONES): the same fight, ranked in its own tab.
 
 
 BOSS_TEAM = 6  # Game: TEAM_SIZE; all six are on the field against a boss.
