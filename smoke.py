@@ -41,6 +41,15 @@ def main():
                 for _ in range(2 if page.locator("#agg").is_visible() else 0):  # Max, then back.
                     page.click("#agg")
                     assert page.locator("#rows [data-i]").count(), "empty ranking after the average/max switch"
+                if page.locator("#balance").is_visible():  # All defense, all offense, then reset to the default.
+                    cuts = lambda: [r.input_value() for r in page.locator("#balance input").all()]
+                    tops, default = [], cuts()
+                    for off in ("0", "12", None):
+                        page.locator("#balance input").first.fill(off) if off else page.click("#clear")
+                        tops.append(page.locator("#rows .name").all_inner_texts())
+                    assert all(tops) and tops[0] != tops[1] != tops[2], "the balance slider doesn't rerank"
+                    assert cuts() == default, "reset leaves the slider"
+                    assert page.locator("#clear").is_disabled(), "nothing left to reset"
                 for region in page.locator("#regions button").all() if page.locator("#regions").is_visible() else []:
                     region.click()
                 page.locator("#rows [data-i]").first.click()  # The detail popup.

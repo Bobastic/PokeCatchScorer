@@ -530,9 +530,9 @@ def hits_to_ko(share: float) -> float:
 
 
 def chapter_time(candidate: Pokemon, opponents: list[Pokemon], foe_damage: float = CHAPTER_FOE_DAMAGE,
-                 resist: float = 1.0) -> list[tuple[float, float]]:
+                 resist: float = 1.0) -> list[tuple[float, float, float]]:
     """Per opponent, solo for a rank-5 carry: mean actions to beat it (the carry's turns plus the
-    opponent's) and the share of the carry's HP it takes. Hits to KO over accuracy, turns lost to
+    opponent's), the share of the carry's HP it takes, and that share per turn the opponent acts. Hits to KO over accuracy, turns lost to
     status moves and to the opponent's statuses (taken()), and the opponent skips the last round
     when the carry is faster. resist multiplies the carry's status chances (elite foes)."""
     carry = replace(candidate, stats=candidate.stats.scaled(RANK_STAT ** CARRY_RANK))
@@ -550,7 +550,8 @@ def chapter_time(candidate: Pokemon, opponents: list[Pokemon], foe_damage: float
         theirs = o.combat_stats(candidate=False).speed
         first = 1 if own > theirs else 0.5 if own == theirs else 0
         # ponytail: trainer damage (x0.9) for everyone; wild opponents hit x0.85.
-        out.append((2 * turns - first, ((turns - first) * foe_damage * hit + turns * status) / hp))
+        out.append((2 * turns - first, ((turns - first) * foe_damage * hit + turns * status) / hp,
+                    (foe_damage * hit + status) / hp))
     return out
 
 

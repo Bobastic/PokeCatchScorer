@@ -108,7 +108,7 @@ def main() -> None:
     gym = list(range(len(fights), len(fights) + len(team)))  # After the last heal's opponents.
     rows = []
     for c in roster:
-        t, cost = zip(*sc.chapter_time(c, [o for o, _ in fights] + team))
+        t, cost, _ = zip(*sc.chapter_time(c, [o for o, _ in fights] + team))
         wild, boss = t[:len(fights)], t[len(fights):]
         deaths = sc.chapter_deaths(cost, [run[:-1] + [run[-1] + gym] for run in plan])
         # Where it loses the most time: count x actions beyond the 1-action best case.
@@ -121,19 +121,23 @@ def main() -> None:
              "o": [round(g, 1) for g in sc._normalize(speeds)], "med": [sig(sc.roster_median(speeds))], "x": rows}
 
     # League tab (scrape.py: data/league.json): each elite-league fight (tier 5: foes at rank 5)
-    # soloed by a rank-5 Pokémon, healed before each. x = share of its HP the whole team takes.
+    # soloed by a rank-5 Pokémon, healed before each. Offense: 1 / actions to beat the whole team;
+    # defense: 1 / share of its HP an opponent takes per turn, averaged over the team.
     league = []
     for g in json.loads((ROOT / "data" / "league.json").read_text(encoding="utf-8")):
         hp = sc.GYM_HP_MULT * g["power"] * max(1, sc.BOSS_TEAM / len(g["team"])) ** sc.GYM_TEAM_EXP
         team = [replace(o, stats=replace(s := o.stats.scaled(sc.RANK_STAT ** sc.RANK_MAX), hp=s.hp * hp))
                 for o in (roster[index[pid]] for pid in g["team"])]
         rows = [sc.chapter_time(c, team, sc.GYM_DAMAGE * g["power"], sc.ELITE_RESIST) for c in roster]
-        solo = [1 / sum(cost for _, cost in t) if any(cost for _, cost in t) else sc.inf for t in rows]
+        offense = [1 / sum(a for a, _, _ in t) for t in rows]
+        defense = [len(t) / sum(harm for _, _, harm in t) for t in rows]
         league.append({"region": g["region"], "name": g["leader"], "types": [g["type"]], "champion": g["champion"],
-                       "team": [index[pid] for pid in g["team"]], "o": [round(x, 1) for x in sc._normalize(solo)],
-                       "med": [sig(sc.roster_median(solo))],
-                       # [actions, [share of its HP each foe takes]]
-                       "x": [[round(sum(a for a, _ in t), 1), [float(f"{cost:.3g}") for _, cost in t]] for t in rows]})
+                       "team": [index[pid] for pid in g["team"]], "o": [round(x, 1) for x in sc._normalize(offense)],
+                       "d": [round(x, 1) for x in sc._normalize(defense)],
+                       "med": [sig(sc.roster_median(offense)), sig(sc.roster_median(defense))],
+                       # [actions, [share of its HP each foe takes], mean share per turn]
+                       "x": [[round(sum(a for a, _, _ in t), 1), [float(f"{cost:.3g}") for _, cost, _ in t], sig(1 / d)]
+                             for t, d in zip(rows, defense)]})
 
     payload = {
         "built": date.today().isoformat(),

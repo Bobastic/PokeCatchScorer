@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 from data_loader import level_100_stats, load_data
-from scorer import (DOT, MAX_ROUNDS, MEAN_ROLL, BossInfo, battle_hp, Move, Pokemon, Stats, best_damage, boss_scores, damage, default_counter,
+from scorer import (DOT, MAX_ROUNDS, MEAN_ROLL, BossInfo, battle_hp, Move, Pokemon, Stats, best_damage, boss_scores, chapter_time, damage, default_counter,
                     effectiveness, eligible_underground, normalize_scores,
                     rounds_to_ko, status_rates, tower_pool, tower_scores, underground_scores)
 from math import inf, sqrt
@@ -41,6 +41,18 @@ THUNDER_WAVE = Move("Thunder Wave", "Electric", 0, "status", 1.0, "paralysis", 0
 CONFUSE_RAY = Move("Confuse Ray", "Ghost", 0, "status", 1.0, "confusion", 0.75)
 WILL_O_WISP = Move("Will-O-Wisp", "Fire", 0, "status", 1.0, "burn", 0.75)
 WATER = pokemon("Water", ("Water",), (ROCK,))
+
+
+class ChapterTimeTests(unittest.TestCase):
+    def test_actions_and_harm_split_the_hp_cost(self):
+        foe = pokemon("Foe", ("Normal",), (ROCK,), speed=100)
+        slow, fast = (pokemon("Carry", ("Normal",), (GROUND,), speed=s) for s in (10, 200))
+        (a, cost, harm), = chapter_time(slow, [foe])
+        self.assertAlmostEqual(cost, a / 2 * harm)  # Moving last, it takes a hit every turn.
+        (a2, cost2, harm2), = chapter_time(fast, [foe])
+        self.assertAlmostEqual(a2, a - 1)  # Moving first saves the opponent's last action...
+        self.assertAlmostEqual(cost2, cost - harm)
+        self.assertAlmostEqual(harm2, harm)  # ...but isn't counted as defense.
 
 
 class StatusTests(unittest.TestCase):
