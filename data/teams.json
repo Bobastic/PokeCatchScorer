@@ -12,9 +12,9 @@
     "rayquaza-mega"
    ],
    [
-    "kyurem",
-    "genesect-burn",
-    "garchomp-mega"
+    "~reshiram",
+    "~zekrom",
+    "~rayquaza-mega"
    ]
   ]
  },
@@ -27,13 +27,13 @@
   "teams": [
    [
     "kyogre",
-    "kyurem-black",
-    "kyogre-primal"
+    "kyogre-primal",
+    "~kyurem-white"
    ],
    [
     "groudon",
-    "palkia",
-    "abomasnow-mega"
+    "abomasnow-mega",
+    "~kyogre"
    ]
   ]
  },
@@ -50,8 +50,8 @@
     "mewtwo-mega-x"
    ],
    [
+    "heatran",
     "giratina-altered",
-    "victini",
     "heracross-mega"
    ]
   ]
@@ -64,14 +64,14 @@
   ],
   "teams": [
    [
-    "dialga",
     "yveltal",
+    "kyurem-black",
     "groudon-primal"
    ],
    [
-    "heatran",
     "landorus-therian",
-    "tyranitar-mega"
+    "tyranitar-mega",
+    "~dialga"
    ]
   ]
  },
@@ -83,14 +83,14 @@
   ],
   "teams": [
    [
+    "jirachi",
     "xerneas",
-    "darmanitan-zen",
-    "metagross-mega"
+    "~ho-oh"
    ],
    [
     "lugia",
-    "jirachi",
-    "charizard-mega-y"
+    "arceus-steel",
+    "darmanitan-zen"
    ]
   ]
  },
@@ -102,14 +102,14 @@
   ],
   "teams": [
    [
-    "entei",
+    "dialga",
     "kyurem-white",
-    "diancie-mega"
+    "metagross-mega"
    ],
    [
-    "regigigas",
-    "arceus-ice",
-    "steelix-mega"
+    "entei",
+    "diancie-mega",
+    "~kyurem-black"
    ]
   ]
  },
@@ -259,5 +259,5 @@
    "metagross-mega"
   ]
  },
- "key": "009ea843fbcb5a5b"
+ "key": "c8433cb41eb90c6a"
 }

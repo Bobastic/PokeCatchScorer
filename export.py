@@ -84,14 +84,15 @@ def main() -> None:
 
     teams_file = ROOT / "data" / "teams.json"  # From teams.py: {best, teams: [A, B]} per biome; candy: {type: best}.
     teams = json.loads(teams_file.read_text(encoding="utf-8")) if teams_file.exists() else {}
+    member = lambda t: ~index[t[1:]] if t.startswith("~") else index[t]  # Non-shiny twin: ~index (negative).
     biomes = []
     for biome_id, types in data.biomes.items():
         guards = data.guards.get(biome_id, ())
         scores = score(sc.underground_scores, biome_types=types, roster=roster, guards=guards)
         biomes.append({"id": biome_id, "name": biome_names[biome_id], "types": types,
                        "guards": [g.id for g in guards], "opponents": scores[0].opponents, **grades(scores),
-                       "best": [index[t] for t in teams.get(biome_id, {}).get("best", [])],
-                       "teams": [[index[t] for t in team] for team in teams.get(biome_id, {}).get("teams", [])],
+                       "best": [member(t) for t in teams.get(biome_id, {}).get("best", [])],
+                       "teams": [[member(t) for t in team] for team in teams.get(biome_id, {}).get("teams", [])],
                        "x": [pool(s) for s in scores]})
 
     candy = []  # Candy Factory: the underground's species rule on one type, no guards. Same grades at any equal rank.

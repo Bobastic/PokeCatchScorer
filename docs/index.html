@@ -213,10 +213,14 @@ section { margin-bottom: 10px; }
   --t: var(--silver); background: color-mix(in srgb, var(--t) 10%, var(--track)); border: 1px solid color-mix(in srgb, var(--t) 45%, transparent); }
 .team:first-of-type { --t: var(--gold); }
 .teams.solo .team:has(> :nth-child(6)) { grid-template-columns: repeat(6, minmax(0, 1fr)); width: 100%; }  /* The factory's six, on one line. */
-.team[data-k]::before { content: attr(data-k); position: absolute; top: -6px; left: 6px; padding: 0 4px; border-radius: var(--rad-1);
+.team[data-k]::before { content: attr(data-k); position: absolute; z-index: 1; top: -6px; left: 6px; padding: 0 4px; border-radius: var(--rad-1);
   font-size: var(--fs-1); font-weight: 800; line-height: 12px; background: var(--t); color: var(--on-light); }
 .team > span { display: flex; justify-content: center; overflow: hidden; border-radius: var(--rad-1); background: var(--panel); box-shadow: inset 0 -2px 0 var(--c); }
 .team > span:hover { background: var(--hover); }
+/* A non-shiny twin. */
+.team > .plain { position: relative; }
+.plain > svg { position: absolute; top: 0; right: 0; width: 15px; height: 15px; border-radius: var(--rad-1); background: var(--panel); fill: var(--gold); stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
+.plain > svg .gap { stroke: var(--panel); stroke-width: 3.5; }
 .who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 4px; line-height: 14px; font-size: var(--fs-3); }
 
 /* Breakdown popup. */
@@ -378,12 +382,12 @@ const I18N = {
       league: "Poids de l'attaque et de la défense dans le score de la Ligue (par défaut 1 pour 1, le plus proche des PV perdus en battant seul toute l'équipe)",
       tower: "Poids de l'attaque, de la vitesse et de la défense dans le score de la Tour (par défaut un tiers chacun)" },
     agg: { mean: "Moyenne", max: "Max" }, aggTip: { mean: "Favorise les Pokémon bons partout", max: "Favorise les spécialistes : seul leur meilleur combat compte" },
-    score: "Score", shiny: "chromatique ×1,1", back: "← vue d'ensemble",
+    score: "Score", shiny: "chromatique ×1,1", plain: "non chromatique", back: "← vue d'ensemble",
     detail: { bosses: "Par boss", raids: "Par raid", biomes: "Par biome", candy: "Par type du jour", league: "Par dresseur" },
     best: "Meilleure équipe", bestTip: { biomes: "Les 3 qui vont le plus loin ensemble dans ce biome, même s'ils sont dans l'équipe d'un autre biome",
       candy: "Les 6 qui montent le plus haut ensemble contre ce type : une seule Méga, autant de légendaires que voulu" },
     team: "Meilleures équipes (sans répétition)",
-    teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour), une seule Méga par équipe",
+    teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour), une seule Méga par équipe. Un chromatique et le même non chromatique (étoile barrée) comptent comme deux Pokémon",
     sub: {
       overall: () => `moyenne des scores ${fieldList()}`,
       bosses: () => `${isMax() ? "meilleur score parmi" : "moyenne sur"} les ${D.bosses.length} boss élite 5`,
@@ -490,12 +494,12 @@ const I18N = {
       league: "Weight of offense and defense in the Elite 4 score (default 1 to 1, the closest to the HP lost beating the whole team alone)",
       tower: "Weight of offense, speed and defense in the Tower score (default one third each)" },
     agg: { mean: "Average", max: "Max" }, aggTip: { mean: "Favors Pokémon that are good everywhere", max: "Favors specialists: only their best fight counts" },
-    score: "Score", shiny: "shiny ×1.1", back: "← overview",
+    score: "Score", shiny: "shiny ×1.1", plain: "non-shiny", back: "← overview",
     detail: { bosses: "By boss", raids: "By raid", biomes: "By biome", candy: "By type of the day", league: "By trainer" },
     best: "Best team", bestTip: { biomes: "The 3 that go deepest together in this biome, even if they're in another biome's team",
       candy: "The 6 that climb highest together against this type: one Mega, any number of legendaries" },
     team: "Best teams (no repeats)",
-    teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day), one Mega per team",
+    teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day), one Mega per team. A shiny and the same Pokémon non-shiny (crossed-out star) count as two",
     sub: {
       overall: () => `average of the ${fieldList()} scores`,
       bosses: () => `${isMax() ? "best score among" : "average over"} all ${D.bosses.length} elite 5 bosses`,
@@ -707,13 +711,14 @@ function row(m, i, r) {
     sts.map(j => statusBadge(D.mdata[j][3], D.moves[j])).join("") + `</span><span class="pill">${nf(value(m, i))}</span></span></li>`;
 }
 
-// A biome's or factory type's best team, then a biome's A and B teams (teams.py), best score first; a sprite opens its breakdown like a row.
+// A biome's or factory type's best team, then a biome's A and B teams (teams.py; ~i is i's non-shiny twin), best score first; a sprite opens its breakdown like a row.
 // Six on one line: sprites as big as a column allows (page width minus margins and gaps, over columns, then over six).
 // ponytail: measured at render, so a window resize only applies at the next one.
 const sixth = () => Math.max(24, Math.min(48, Math.floor(((Math.min(innerWidth, 1880) - 32 - 4 * (page() - 1)) / page() - 34) / 6)));
+const NO_STAR = '<svg viewBox="0 0 16 16" aria-hidden="true"><path stroke="none" d="M8 .5l2.3 4.9 5.2.7-3.8 3.6 1 5.3L8 12.4 3.3 15l1-5.3L.5 6.1l5.2-.7z"/><path class="gap" d="M2 14L14 2"/><path d="M2 14L14 2"/></svg>';
 const teamBlock = (m, title, tip, list, keys) => list.length ? `<div class="teams${list.length < 2 ? " solo" : ""}"><b title="${esc(tip)}">${title}</b>` +
   list.map((t, k) => `<span class="team"${keys ? ` data-k="${keys[k]}"` : ""}>` +
-  t.slice().sort((a, b) => value(m, b) - value(m, a)).map(i => `<span data-i="${i}" data-r="${mons[i].rarity}" title="${esc(mons[i].name)}">${sprite(mons[i], t.length > 3 ? sixth() : 32)}</span>`).join("") +
+  t.map(j => [j < 0 ? ~j : j, j < 0]).sort((a, b) => value(m, b[0]) - value(m, a[0]) || a[1] - b[1]).map(([i, plain]) => `<span data-i="${i}" data-r="${mons[i].rarity}"${plain ? ' class="plain"' : ""} title="${esc(mons[i].name + (plain ? ` (${T.plain})` : ""))}">${sprite(mons[i], t.length > 3 ? sixth() : 32)}${plain ? NO_STAR : ""}</span>`).join("") +
   `</span>`).join("") + `</div>` : "";
 const teams = m => teamBlock(m, T.best, T.bestTip[state.tab], m.best?.length ? [m.best] : []) + teamBlock(m, T.team, T.teamTip, m.teams || [], "AB");
 

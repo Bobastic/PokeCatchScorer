@@ -400,6 +400,21 @@ class TeamRunTests(unittest.TestCase):
         self.assertFalse({0, 1} <= set(best))
         self.assertTrue({0, 1} & set(best))
 
+    def test_twins(self):
+        """A non-shiny twin joins only once its shiny is taken, and lacks only the shiny bonus."""
+        from teams import search, with_twins
+        shiny, twin = with_twins([WATER])
+        self.assertEqual(twin.combat_stats(), shiny.stats)
+        self.assertEqual(shiny.combat_stats(), shiny.stats.scaled(1.1))
+        costs = [{0: [0.2], 1: [0.9], 2: [0.9], 3: [0.9], 4: [0.25]}]  # 4 is 0's twin.
+        prep = {"pool": [0, 1, 2, 3, 4], "costs": costs, "wild": 1, "clashes": set(), "shiny": {4: 0}, "size": 3,
+                "band": 50, "mid": costs[0], "plan": [[(0, False, -1)] * 40]}
+        best = lambda tried: set(max(tried, key=tried.get))
+        self.assertLessEqual({0, 4}, best(search((prep, [], set()))))  # Both in one team.
+        self.assertIn(4, best(search((prep, [], {0}))))  # The shiny is in another team.
+        clash = {**prep, "clashes": {(0, 4), (4, 0)}}  # A mega or a single-form group: never both.
+        self.assertFalse(any({0, 4} <= set(t) for t in search((clash, [], set()))))
+
     def test_foe_status(self):
         from scorer import foe_status
         poisoner = pokemon("Poisoner", ("Poison",), (ROCK, TOXIC))

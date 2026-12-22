@@ -9,7 +9,8 @@ everyone, and the run ends when all three have fainted. A member's cost against 
 is the share of its HP that the fight takes; a team is scored by how deep it gets from floor
 100 (every opponent level 100, stats +0.7%/floor, +0.2% from 200), over fixed random runs.
 The best team is each biome's own, repeats allowed. The six A teams maximize their total floors
-together; the six B teams then do the same with the Pokémon left.
+together; the six B teams then do the same with the Pokémon left. A shiny and its non-shiny twin
+(no shiny bonus) are two Pokémon: they go once a day each.
 """
 
 import json
@@ -121,7 +122,9 @@ def search(job) -> dict[tuple[int, ...], float]:
     prep, starts, banned = job
     costs, plan, n_wild, clashes = prep["costs"], prep["plan"], prep["wild"], prep["clashes"]
     pool = [p for p in prep["pool"] if p not in banned]
-    mid, size = prep["mid"], prep["size"]
+    mid, size, shiny = prep["mid"], prep["size"], prep.get("shiny", {})
+    # A twin is its shiny, weaker: only worth trying when the shiny is taken.
+    useful = lambda p, team: p not in shiny or shiny[p] in team or shiny[p] in banned
     n = len(mid[pool[0]])
     tried: dict[tuple[int, ...], float] = {}
     legal = lambda team: not any((a, b) in clashes for a in team for b in team)
@@ -150,7 +153,7 @@ def search(job) -> dict[tuple[int, ...], float]:
             for slot in range(size):
                 for p in pool:
                     trial = team[:slot] + [p] + team[slot + 1:]
-                    if p not in team and legal(trial) and score(trial) > best:
+                    if p not in team and useful(p, team) and legal(trial) and score(trial) > best:
                         team, best, improved = trial, tried[tuple(sorted(trial))], True
     return tried
 
@@ -261,6 +264,11 @@ def candy_team(kind: str) -> tuple[list[str], float]:
     return [roster[m].id for m in best], CANDY_START - 1 + fights[best] * CANDY_STEP / CANDY_BLOCK
 
 
+def with_twins(roster: list) -> list:
+    """The roster, then everyone's non-shiny twin: i's is i + len(roster)."""
+    return roster + [replace(p, shiny_eligible=False) for p in roster]
+
+
 def prepare(biome_id: str) -> dict:
     data = load_data(Path(__file__).parent / "data")
     roster = list(data.pokemon)
@@ -278,13 +286,16 @@ def prepare(biome_id: str) -> dict:
     base = [[cost(m, o) for o in foes(1)] for m in roster]
     rules = load_rules()
     pool = sorted(set(by_score[:12]) | candidates(roster, base, weight, rules["mega"]))
+    shiny = {m + len(roster): m for m in pool if roster[m].shiny_eligible}  # Twin -> its shiny.
+    pool += shiny
+    members = with_twins(roster)
 
     costs = []  # Per 50-floor band, costs at its middle floor (pool members only).
     for lo in range(START, FLOORS + 1, BAND):
         opp = foes(stat_mult(lo + BAND // 2))
-        costs.append({m: [cost(roster[m], o) for o in opp] for m in pool})
+        costs.append({m: [cost(members[m], o) for o in opp] for m in pool})
     return {"id": biome_id, "types": types, "wild": len(wild), "pool": pool, "costs": costs,
-            "clashes": clashing(roster, pool, rules), "size": 3, "band": BAND,
+            "clashes": clashing(members, pool, rules), "shiny": shiny, "size": 3, "band": BAND,
             "mid": costs[min(len(costs) - 1, (200 - START) // BAND)],
             "plan": runs(SEARCH_RUNS, len(wild), len(guards), seed=1),
             "final": runs(FINAL_RUNS, len(wild), len(guards), seed=2),
@@ -300,14 +311,16 @@ def main() -> None:
     if file.exists() and json.loads(file.read_text(encoding="utf-8")).get("key") == key:
         return print("teams.json is up to date")
     data = load_data(Path(__file__).parent / "data")
-    names = [p.name for p in data.pokemon]
+    n = len(data.pokemon)
+    names = [p.name for p in data.pokemon] + [f"{p.name} (non-shiny)" for p in data.pokemon]
     with ProcessPoolExecutor() as ex:
         factory = ex.map(candy_team, sc.TYPE_CHART)  # Independent of the biomes: runs alongside.
         preps = list(ex.map(prepare, data.biomes))
         seeds = lambda prep, skip: (lambda r: [r[:3], r[3:6]])([m for m in prep["by_score"] if m not in skip])
         a = assign(ex, preps, set(), [seeds(p, set()) for p in preps])
         used = {m for t in a for m in t}
-        b = assign(ex, preps, used, [seeds(p, used) for p in preps])
+        # Also from A's non-shiny twins.
+        b = assign(ex, preps, used, [seeds(p, used) + [[m + n for m in t]] for p, t in zip(preps, a)])
         # Repeats allowed: searched from the A team too, so it's never worse than A.
         best = [max(found, key=found.get) for found in
                 ex.map(search, [(p, seeds(p, set()) + [list(t)], set()) for p, t in zip(preps, a)])]
@@ -320,7 +333,7 @@ def main() -> None:
             total[label] += d
             print(f"  {label:>4} {d:5.1f}  {', '.join(names[m] for m in t)}")
     print(f"total: best {total['best']:.1f}, A {total['A']:.1f}, B {total['B']:.1f} floors")
-    ids = lambda t: [data.pokemon[m].id for m in t]
+    ids = lambda t: [data.pokemon[m].id if m < n else "~" + data.pokemon[m - n].id for m in t]  # ~: the non-shiny twin.
     out = {prep["id"]: {"best": ids(tbest), "teams": [ids(ta), ids(tb)]} for prep, tbest, ta, tb in zip(preps, best, a, b)}
     print("Candy Factory: floor reached per type of the day")
     name = {p.id: p.name for p in data.pokemon}
