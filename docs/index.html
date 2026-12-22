@@ -77,6 +77,12 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .tag[aria-pressed="true"] { border-color: var(--c); background: var(--c); color: var(--c-ink, var(--on-color)); text-shadow: var(--c-shadow, var(--text-shadow)); }
 .btn { background: var(--panel); border-color: var(--line); border-width: 1px; border-radius: var(--rad-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .btn:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
+/* Mean/max switch: a label on each side of the track, the active one in full ink. */
+.switch { height: var(--ctl); display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; border: 0; font-size: var(--fs-4); font-weight: 600; color: var(--muted); }
+.switch i { width: 32px; height: 18px; padding: 2px; border-radius: var(--rad-pill); background: var(--accent); }
+.switch i::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--on-color); transition: translate .15s; }
+.switch[aria-checked="true"] i::before { translate: 14px; }
+.switch[aria-checked="false"] span:first-child, .switch[aria-checked="true"] span:last-child { color: var(--ink); }
 .search { height: var(--ctl); width: 120px; padding: 0 10px; font: inherit; font-size: var(--fs-5); color: var(--ink);
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--rad-2); }
 .search:focus { outline: none; border-color: var(--accent); }
@@ -228,7 +234,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
   .search { flex: 1; }
   #types, #rarity, #regions, #fields, .portraits.strip { flex: 0 0 calc(100% + 32px); flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
     margin: 0 -16px; padding: 0 16px; scroll-padding: 0 16px; }
-  #regions { order: 1; }  /* Under the title and pager. */
+  #regions, #overall-sub { order: 1; }  /* Under the title and pager. */
   .tags > * { flex: none; white-space: nowrap; }
   .portraits { grid-template-columns: repeat(2, 1fr); }
   .portraits.strip { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 40%; scroll-snap-type: x mandatory; }
@@ -275,7 +281,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
     <div class="tags" id="rarity" role="group" data-aria="ui.rarity"></div>
   </div>
   <section>
-    <div class="sec-head"><h2 id="overall-title"></h2><span class="muted" id="overall-sub"></span><div class="tags" id="fields" role="group" data-aria="ui.fields"></div>
+    <div class="sec-head"><h2 id="overall-title"></h2><button class="switch" id="agg" role="switch" data-aria="ui.agg"><span data-t="agg.mean"></span><i></i><span data-t="agg.max"></span></button><div class="tags" id="fields" role="group" data-aria="ui.fields"></div><span class="muted" id="overall-sub"></span>
       <span class="group" id="top-pager"><button class="btn" id="less"></button><button class="btn" id="more"></button></span></div>
     <div class="portraits" id="rows"></div>
     <div id="end"></div>
@@ -328,14 +334,15 @@ const I18N = {
     tok: { hp: "PV", hit: "coup", use: "statut", dot: "dot", counter: "riposte", burst: "rafale", lock: "blocage", para: "para", conf: "conf",
       rounds: "tours", damage: "dégâts", faster: "devancés", actions: "actions", deaths: "K.O." },
     ui: {
-      built: d => `Données du ${d}`, search: "Rechercher…", type: "Type", rarity: "Rareté", region: "Région", fields: "Modes comptés", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
+      built: d => `Données du ${d}`, search: "Rechercher…", type: "Type", rarity: "Rareté", region: "Région", fields: "Modes comptés", agg: "Classer par meilleur combat", reset: "Réinitialiser les filtres", theme: "Thème clair / sombre",
       prev: "Précédent", next: "Suivant", close: "Fermer", def: "Défense", weak: "Faible", resist: "Résiste", immune: "Immunisé",
       atk: "Attaque", strong: "Super efficace", feeble: "Peu efficace", none: "Sans effet",
       help: "Les notes vont de 0 à 200 face à tous les Pokémon du même combat (100 = la médiane), donc les filtres ne les changent pas. " +
-        "Score = moyenne des puissances offensive et défensive (Tour : et de la vitesse) ; le top d'un onglet = score moyen sur tous ses boss ou biomes ; " +
+        "Score = moyenne des puissances offensive et défensive (Tour : et de la vitesse) ; le top d'un onglet = score moyen (Moyenne) ou meilleur score (Max) sur tous ses boss ou biomes ; " +
         "Général = moyenne des modes choisis (par défaut Boss, Souterrain et Tour). Sprites du site du jeu.",
     },
     top: n => `Top ${n}`, ranking: n => `Classement · ${n} Pokémon`, more: n => `Afficher ${n} de plus`, less: n => `Afficher ${n} de moins`, empty: "Aucun Pokémon ne correspond à ces filtres.",
+    agg: { mean: "Moyenne", max: "Max" }, aggTip: { mean: "Favorise les Pokémon bons partout", max: "Favorise les spécialistes : seul leur meilleur combat compte" },
     score: "Score", shiny: "chromatique ×1,1", back: "← vue d'ensemble",
     detail: { bosses: "Par boss", biomes: "Par biome", league: "Par dresseur" },
     best: "Meilleure équipe", bestTip: "Les 3 qui vont le plus loin ensemble dans ce biome, même s'ils sont dans l'équipe d'un autre biome",
@@ -343,12 +350,12 @@ const I18N = {
     teamTip: "À gauche, les 3 qui vont le plus loin ensemble ; à droite, les 3 suivants. Aucun Pokémon dans deux équipes, tous biomes confondus (un passage par jour), une seule Méga par équipe",
     sub: {
       overall: () => `moyenne des scores ${fieldList()}`,
-      bosses: () => `moyenne sur les ${D.bosses.length} boss élite 5`,
-      biomes: () => `moyenne sur les ${D.biomes.length} biomes · notes individuelles, chaque Pokémon évalué seul`,
+      bosses: () => `${isMax() ? "meilleur score parmi" : "moyenne sur"} les ${D.bosses.length} boss élite 5`,
+      biomes: () => `${isMax() ? "meilleur score parmi" : "moyenne sur"} les ${D.biomes.length} biomes · notes individuelles, chaque Pokémon évalué seul`,
       tower: () => `${D.tower.opponents} adversaires possibles, pondérés par leur fréquence · un étage sur 10 est un étage de boss : l'un des 8 plus forts de ses types`,
       chasm: () => `un seul Pokémon de rang ${C.rank} · ${nf(C.opponents, 1)} adversaires en moyenne + les ${C.team.length} de ${C.leader} · ` +
         "tous considérés niveau 100, combats doubles et triples non comptés",
-      league: () => `moyenne sur les ${D.league.length} dresseurs de la Ligue élite 5, chacun affronté seul par un Pokémon de rang 5 · un seul légendaire par équipe en élite`,
+      league: () => `${isMax() ? "meilleur score parmi" : "moyenne sur"} les ${D.league.length} dresseurs de la Ligue élite 5, chacun affronté seul par un Pokémon de rang 5 · un seul légendaire par équipe en élite`,
     },
     leagueTip: "Ligue élite 5 : équipes niveau 100 de rang 5, PV et dégâts ×1,3 × la puissance du dresseur, soin avant chaque dresseur. " +
       "Note = l'inverse de la part de ses PV que lui coûte toute l'équipe : sous 100 %, il la bat seul. Les combats sont en 1 contre 1, " +
@@ -400,8 +407,9 @@ const I18N = {
     fields: { ctx: "Score = moyenne des modes choisis", click: "Cliquez sur un mode pour son détail." },
     mean: {
       units: { bosses: ["boss", "boss"], biomes: ["biome", "biomes"], league: ["dresseur", "dresseurs"] },
-      ctx: (n, many) => `Score = moyenne sur ${n} ${many}`,
-      desc: one => `Sa note moyenne sur chaque ${one} : un Pokémon bon partout passe devant un spécialiste.`,
+      ctx: (n, many) => `Score = ${isMax() ? "meilleur parmi" : "moyenne sur"} ${n} ${many}`,
+      desc: one => isMax() ? `Sa note sur son meilleur ${one} : un spécialiste passe devant un Pokémon bon partout.`
+        : `Sa note moyenne sur chaque ${one} : un Pokémon bon partout passe devant un spécialiste.`,
       best: many => `Meilleurs ${many}`, worst: many => `Pires ${many}`, click: "Cliquez sur un nom pour sa formule.",
     },
     move: (type, cat, power, acc, st) => [type, cat, power && `puissance ${power}`, `précision ${acc} %`, st].filter(Boolean).join(" · "),
@@ -423,27 +431,28 @@ const I18N = {
     tok: { hp: "HP", hit: "hit", use: "use", dot: "dot", counter: "counter", burst: "burst", lock: "lock", para: "para", conf: "conf",
       rounds: "rounds", damage: "damage", faster: "faster", actions: "actions", deaths: "KOs" },
     ui: {
-      built: d => `Data built ${d}`, search: "Search…", type: "Type", rarity: "Rarity", region: "Region", fields: "Counted modes", reset: "Reset filters", theme: "Light / dark theme",
+      built: d => `Data built ${d}`, search: "Search…", type: "Type", rarity: "Rarity", region: "Region", fields: "Counted modes", agg: "Rank by best fight", reset: "Reset filters", theme: "Light / dark theme",
       prev: "Previous", next: "Next", close: "Close", def: "Defense", weak: "Weak", resist: "Resists", immune: "Immune",
       atk: "Attack", strong: "Super effective", feeble: "Not very effective", none: "No effect",
       help: "Grades are 0–200 against every Pokémon in the same fight (100 = the median), so filters don't change them. " +
-        "Score = mean of the offensive and defensive scores (Tower: and speed); a tab's top = mean score over all its bosses or biomes; " +
-        "Overall = mean of the chosen modes (by default Bosses, Underground and Tower). Sprites from the game's site.",
+        "Score = average of the offensive and defensive scores (Tower: and speed); a tab's top = average score (Average) or best score (Max) over all its bosses or biomes; " +
+        "Overall = average of the chosen modes (by default Bosses, Underground and Tower). Sprites from the game's site.",
     },
     top: n => `Top ${n}`, ranking: n => `Ranking · ${n} Pokémon`, more: n => `Show ${n} more`, less: n => `Show ${n} fewer`, empty: "No Pokémon match these filters.",
+    agg: { mean: "Average", max: "Max" }, aggTip: { mean: "Favors Pokémon that are good everywhere", max: "Favors specialists: only their best fight counts" },
     score: "Score", shiny: "shiny ×1.1", back: "← overview",
     detail: { bosses: "By boss", biomes: "By biome", league: "By trainer" },
     best: "Best team", bestTip: "The 3 that go deepest together in this biome, even if they're in another biome's team",
     team: "Best teams (no repeats)",
     teamTip: "Left: the 3 that go deepest together; right: the next 3. No Pokémon in two teams across all biomes (one run a day), one Mega per team",
     sub: {
-      overall: () => `mean of the ${fieldList()} scores`,
-      bosses: () => `mean over all ${D.bosses.length} elite 5 bosses`,
-      biomes: () => `mean over all ${D.biomes.length} biomes · individual grades, each Pokémon rated on its own`,
+      overall: () => `average of the ${fieldList()} scores`,
+      bosses: () => `${isMax() ? "best score among" : "average over"} all ${D.bosses.length} elite 5 bosses`,
+      biomes: () => `${isMax() ? "best score among" : "average over"} all ${D.biomes.length} biomes · individual grades, each Pokémon rated on its own`,
       tower: () => `${D.tower.opponents} possible opponents, weighted by how often each shows up · every 10th floor is a boss floor: one of the 8 strongest of its types`,
       chasm: () => `single rank ${C.rank} Pokémon · ${nf(C.opponents, 1)} opponents on average + ${C.leader}'s ${C.team.length} · ` +
         "everything treated as level 100, double and triple battles not counted",
-      league: () => `mean over all ${D.league.length} elite 5 League trainers, each fought solo by a rank 5 Pokémon · one legendary per team in elite`,
+      league: () => `${isMax() ? "best score among" : "average over"} all ${D.league.length} elite 5 League trainers, each fought solo by a rank 5 Pokémon · one legendary per team in elite`,
     },
     leagueTip: "Elite 5 League: level 100 teams at rank 5, HP and damage ×1.3 × the trainer's power, healed before each trainer. " +
       "Grade = the inverse of the share of its HP the whole team costs it: under 100%, it wins alone. Fights are 1v1, " +
@@ -457,13 +466,13 @@ const I18N = {
     towerTip: "Each floor's theme is a random pair of types, and its opponents are drawn from every Pokémon of either type. " +
       "So a Pokémon whose type few others share shows up more often than one in a crowded type (a Fairy more than a Water). " +
       "Every 10th floor is a boss floor: one of the 8 Pokémon with the highest base-stat total among the theme's types, so strong Pokémon show up more too.",
-    chasmTip: "Time = mean actions to clear one run: your attacks plus the opponents' (if you're faster, they don't act in the last round). " +
+    chasmTip: "Time = average actions to clear one run: your attacks plus the opponents' (if you're faster, they don't act in the last round). " +
       "Damage rolls, crits, accuracy and turns lost to status moves included. Wild: base form 70%, first evolution 25%, second 5%, level evolutions only; " +
       "trainers: the reverse, any evolution. Day and night count half each. " +
       `The carry's HP carries over between fights until the next Pokémon Center; each KO costs ${C.wipe} actions while the opponent beats the rest of the team.`,
     chasm: {
       per: n => `≈ ${n} actions`, ctx: (z, r) => `${z} · rank ${r}, solo`, label: "Time per run",
-      desc: "Mean actions to clear one run: your attacks plus the opponents'. Lower is better.",
+      desc: "Average actions to clear one run: your attacks plus the opponents'. Lower is better.",
       run: "per run, everything included", boss: l => `against ${l}'s team`, slow: "Where it loses the most time",
       each: (t, n) => `${t} actions × ${n}/run`, deaths: n => `per run, ${n} actions each`,
     },
@@ -492,11 +501,12 @@ const I18N = {
       faster: "of opponents it outspeeds (ties: ½)",
       slowest: "Slowest KOs", hardest: "Hardest hitters", rounds_u: "rounds", dmg_u: "dmg",
     },
-    fields: { ctx: "Score = mean of the chosen modes", click: "Click one for its breakdown." },
+    fields: { ctx: "Score = average of the chosen modes", click: "Click one for its breakdown." },
     mean: {
       units: { bosses: ["boss", "bosses"], biomes: ["biome", "biomes"], league: ["trainer", "trainers"] },
-      ctx: (n, many) => `Score = mean over ${n} ${many}`,
-      desc: one => `Its average grade over every ${one}, so a Pokémon that's good everywhere ranks above a specialist.`,
+      ctx: (n, many) => `Score = ${isMax() ? "best of" : "average over"} ${n} ${many}`,
+      desc: one => isMax() ? `Its grade against its best ${one}, so a specialist ranks above a Pokémon that's good everywhere.`
+        : `Its average grade over every ${one}, so a Pokémon that's good everywhere ranks above a specialist.`,
       best: many => `Best ${many}`, worst: many => `Worst ${many}`, click: "Click one for its formula.",
     },
     move: (type, cat, power, acc, st) => [type, cat, power && `${power} power`, `${acc}% accuracy`, st].filter(Boolean).join(" · "),
@@ -526,28 +536,46 @@ function sprite(p, size) {
     `background-size:${68 * k}px ${56 * k}px;background-position:${-x1 * k}px ${-y1 * k}px"></span></div>`;
 }
 
-// A tab's grades = the mean grade across its matchups.
+// A tab's grades, by state.agg: the mean grade across its matchups, or the grades of each Pokémon's
+// single best matchup (at: its index), so offense and defense always come from the same fight.
 function mean(list) {
   const out = {};
   for (const k of ["o", "d", "s"]) if (list[0][k]) out[k] = mons.map((_, i) => list.reduce((a, m) => a + m[k][i], 0) / list.length);
   return out;
 }
 const value = (m, i) => { const ks = ["o", "d", "s"].filter(k => m[k]); return ks.reduce((a, k) => a + m[k][i], 0) / ks.length; };  // Mean of its grades.
+function best(list) {
+  const at = mons.map((_, i) => list.reduce((b, m, mi) => value(m, i) > value(list[b], i) ? mi : b, 0)), out = { at };
+  for (const k of ["o", "d", "s"]) if (list[0][k]) out[k] = at.map((mi, i) => list[mi][k][i]);
+  return out;
+}
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const bossMon = b => mons[byId[b.id]];
+const matchup = m => m.name || bossMon(m).name;  // Its boss, biome or trainer.
 const region = b => b.region;
 
-// list: the tab's bosses or biomes; grades: its {o, d, s}; score: each Pokémon's card score.
+// list: the tab's bosses or biomes; grades: its {o, d, s}; score: each Pokémon's card score (both set by aggregate).
 const TABS = {
   overall: { list: [], top: LONG },
-  bosses: { list: D.bosses, grades: mean(D.bosses), top: TOP },
-  biomes: { list: D.biomes, grades: mean(D.biomes), top: TOP },
+  bosses: { list: D.bosses, top: TOP },
+  biomes: { list: D.biomes, top: TOP },
   tower: { list: [], grades: D.tower, top: LONG },
-  league: { list: D.league, grades: mean(D.league), top: TOP },  // Not in Overall by default.
+  league: { list: D.league, top: TOP },  // Not in Overall by default.
   chasm: { list: [], grades: C, top: LONG },  // Not in Overall by default: one niche run.
 };
-for (const f of FIELDS) TABS[f].score = mons.map((_, i) => value(TABS[f].grades, i));
-const overall = () => TABS.overall.score = mons.map((_, i) => state.fields.reduce((a, f) => a + TABS[f].score[i], 0) / state.fields.length);
+const AGG = { mean, max: best };
+for (const f of FIELDS) {
+  const tab = TABS[f], one = tab.grades;
+  tab.by = Object.fromEntries(Object.entries(AGG).map(([k, fn]) => {
+    const grades = one || fn(tab.list);
+    return [k, { grades, score: mons.map((_, i) => value(grades, i)) }];
+  }));
+}
+const isMax = () => state.agg === "max" && TABS[state.tab].list.length > 0;  // Only on tabs with several matchups; Overall always averages.
+function aggregate() {
+  for (const f of FIELDS) Object.assign(TABS[f], TABS[f].by[isMax() ? "max" : "mean"]);
+  TABS.overall.score = mons.map((_, i) => state.fields.reduce((a, f) => a + TABS[f].score[i], 0) / state.fields.length);
+}
 const fieldList = () => new Intl.ListFormat(T.locale).format(state.fields.map(f => T.tabs[f]));
 // Column header, per boss or biome.
 const HEAD = {
@@ -558,9 +586,9 @@ const HEAD = {
 const foes = m => m.team && state.tab === "league" ? `<div class="foes">${m.team.map(j => `<span title="${esc(mons[j].name)}">${sprite(mons[j], 28)}</span>`).join("")}</div>` : "";
 
 // State lives in the URL hash, so a view can be bookmarked or shared.
-const state = { tab: "overall", region: REGIONS[0][0], page: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr", fields: DEF_FIELDS };
+const state = { tab: "overall", region: REGIONS[0][0], page: 0, rarity: [], types: [], q: "", n: TOP, lang: "fr", fields: DEF_FIELDS, agg: "mean" };
 const readFields = s => FIELDS.filter(f => (s || "").split(",").includes(f));
-try { if (localStorage.getItem("lang") === "en") state.lang = "en"; state.fields = readFields(localStorage.getItem("fields")); } catch {}
+try { if (localStorage.getItem("lang") === "en") state.lang = "en"; state.fields = readFields(localStorage.getItem("fields")); if (localStorage.getItem("agg") === "max") state.agg = "max"; } catch {}
 if (!state.fields.length) state.fields = DEF_FIELDS;
 function readHash() {
   const h = new URLSearchParams(location.hash.slice(1));
@@ -569,6 +597,7 @@ function readHash() {
   state.rarity = (h.get("rarity") || "").split(",").filter(r => RARITIES.includes(r));
   state.types = (h.get("types") || "").split(",").filter(t => TYPE_COLORS[t]);
   state.q = h.get("q") || "";
+  if (AGG[h.get("agg")]) state.agg = h.get("agg");
   if (readFields(h.get("fields")).length) state.fields = readFields(h.get("fields"));
 }
 function writeHash() {
@@ -578,6 +607,7 @@ function writeHash() {
   if (state.types.length) h.set("types", state.types);
   if (state.q) h.set("q", state.q);
   if (state.tab === "overall" && state.fields.join() !== DEF_FIELDS.join()) h.set("fields", state.fields);
+  if (isMax()) h.set("agg", "max");
   history.replaceState(null, "", "#" + h.toString().replace(/%2C/g, ","));
 }
 
@@ -596,6 +626,7 @@ const teamBlock = (m, title, tip, list, keys) => list.length ? `<div class="team
 const teams = m => teamBlock(m, T.best, T.bestTip, m.best?.length ? [m.best] : []) + teamBlock(m, T.team, T.teamTip, m.teams || [], "AB");
 
 function render() {
+  aggregate();
   const tab = TABS[state.tab], paged = tab.list.length > 0, n = state.n;
   // [label, bar class, values] per gauge.
   const gauges = tab.grades ? ["o", "d", "s"].filter(k => tab.grades[k]).map(k => [T.short[{ chasm: "ko", league: "solo" }[state.tab] || k], k, tab.grades[k]])
@@ -603,6 +634,9 @@ function render() {
   document.querySelectorAll("nav button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
   $("regions").hidden = state.tab !== "bosses" && state.tab !== "league";
   $("fields").hidden = state.tab !== "overall";
+  $("agg").hidden = !paged;
+  $("agg").setAttribute("aria-checked", isMax());
+  $("agg").title = T.aggTip[state.agg];
   $("fields").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.fields.includes(b.dataset.v)));
   $("regions").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.region));
   $("rarity").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.rarity.includes(b.dataset.v)));
@@ -616,7 +650,6 @@ function render() {
     && (!q || fold(mons[i].name).includes(q)));
 
   // Top ranking: portrait cards with a gauge per grade.
-  if (state.tab === "overall") overall();
   const shown = ids.slice().sort((a, b) => tab.score[b] - tab.score[a]);
   $("overall-title").textContent = paged ? T.top(Math.min(n, shown.length)) : T.ranking(shown.length);  // Card-only tabs load as you scroll.
   $("overall-sub").textContent = T.sub[state.tab]();
@@ -628,7 +661,8 @@ function render() {
     return `<div class="pc" data-i="${i}" data-r="${p.rarity}"><span class="rk">${r + 1}</span>` +
       `<span class="sc on-c" title="${T.score}">${Math.round(tab.score[i])}</span>${sprite(p, 48)}` +
       `<span class="name">${esc(p.name)}</span>${chips(p.types, "sm")}` +
-      (state.tab === "chasm" ? `<span class="per muted">${T.chasm.per(nf(C.x[i][0]))}</span>` : "") + `<div class="gauges">` +
+      (state.tab === "chasm" ? `<span class="per muted">${T.chasm.per(nf(C.x[i][0]))}</span>` : "") +
+      (paged && isMax() ? `<span class="per muted">${esc(matchup(tab.list[tab.grades.at[i]]))}</span>` : "") + `<div class="gauges">` +
       gauges.map(([l, k, vs]) => `<span class="l">${l}</span><div class="g ${k}"><i style="width:${vs[i] / 2}%"></i></div><b>${Math.round(vs[i])}</b>`).join("") +
       `</div></div>`;
   }).join("") || `<div class="empty">${T.empty}</div>`;
@@ -694,6 +728,11 @@ $("fields").onclick = e => {  // Never empty: the last mode stays on.
   if (!fields?.length) return;
   try { localStorage.setItem("fields", fields); } catch {}
   set({ fields });
+};
+$("agg").onclick = () => {
+  const agg = isMax() ? "mean" : "max";
+  try { localStorage.setItem("agg", agg); } catch {}
+  set({ agg });
 };
 $("rarity").onclick = e => e.target.dataset.v && set({ rarity: toggle(state.rarity, e.target.dataset.v) });
 $("types").onclick = e => e.target.dataset.v && set({ types: toggle(state.types, e.target.dataset.v) });
@@ -799,7 +838,7 @@ function fieldsBody(i) {
   };
 }
 
-// A boss or biome tab's top: the mean grade, with its best and worst matchups.
+// A boss or biome tab's top: the mean or best grade, with its best and worst matchups.
 function meanBody(tab, i) {
   const t = T.mean, [one, many] = t.units[state.tab];
   const scores = tab.list.map((m, mi) => [mi, value(m, i)]).sort((a, b) => b[1] - a[1]);

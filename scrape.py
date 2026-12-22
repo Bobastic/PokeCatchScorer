@@ -297,6 +297,7 @@ def build(src: str):
             game = chart.get(atk.lower(), {}).get(dfn.lower(), 1)
             assert effectiveness(atk, (dfn,)) == game, f"type chart differs: {atk}->{dfn}"
     assert cfg["SHINY_STAT_BONUS"] == 0.1
+    assert cfg["ELITE"]["CHROMA"]["ON"], "legendaries can no longer be caught shiny"
     assert (cfg["STATUS_MOVE_CHANCE"], cfg["STATUS_FX"]["DOT_TURNS"], cfg["BOSS_STATUS"]["HURT"],
             cfg["BOSS_STATUS"]["DOT_TURNS"], cfg["ENEMY_HP_PER_ALLY"]) == (0.3, 5, 60, 4, 0.7),         "status rules changed: update scorer.py"
 
@@ -383,6 +384,7 @@ def build(src: str):
     kept_moves = {379: {"iron-head"}, 480: {"mystical-power"}, 481: {"mystical-power"}, 482: {"mystical-power"},
                   475: {"psycho-cut"}}  # Never dropped as a weaker same-type move.
     removed_moves = {475: {"feint", "fury-cutter", "false-swipe"}}
+    ARCEUS = 493
     GALLADE = 475  # Takes its pre-evolution's final learnset instead of merging it before the pruning.
 
     prevo = {}  # JS iterates integer keys ascending; first evolution into a species wins.
@@ -586,7 +588,7 @@ def build(src: str):
                            "defense": p["stats"]["def"], "special_attack": p["stats"]["spa"],
                            "special_defense": p["stats"]["spd"], "speed": p["stats"]["spe"]},
             "rarity": rarity,
-            "shiny_eligible": rarity not in ("legendary", "mega"),
+            "shiny_eligible": base_of.get(p["id"], p["id"]) != ARCEUS,  # World boss: no shiny catch.
             # Underground B(): ids within completed regions (so never forms), not
             # legendary/mythical/baby/unique, and fully evolved within them. The tower caps lower.
             "underground": pool_member(p, rarity, underground_max),

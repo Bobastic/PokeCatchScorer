@@ -150,10 +150,12 @@ class ScoringTests(unittest.TestCase):
 
     def test_shiny_bonus_is_only_for_eligible_candidates(self):
         plain = pokemon("Plain", ("Normal",), ())
-        legendary = pokemon("Legendary", ("Normal",), (), legendary=True)
+        legendary = pokemon("Legendary", ("Normal",), (), legendary=True, shiny_eligible=True)
+        arceus = pokemon("Arceus", ("Normal",), (), legendary=True, shiny_eligible=False)
         self.assertAlmostEqual(plain.combat_stats().hp, 220)
         self.assertEqual(plain.combat_stats(candidate=False).hp, 200)
-        self.assertEqual(legendary.combat_stats().hp, 200)
+        self.assertAlmostEqual(legendary.combat_stats().hp, 220)
+        self.assertEqual(arceus.combat_stats().hp, 200)
         self.assertAlmostEqual(plain.combat_stats().speed, 110)
 
     def test_boss_damage_per_round_follows_the_game_estimate(self):
@@ -261,7 +263,7 @@ class ScoringTests(unittest.TestCase):
                                  "special_defense": 95, "speed": 60},
                   "rarity": "rare", "shiny_eligible": True, "underground": True, "moves": ["surf"]}
         biomes = [{"id": "flooded", "types": ["Water", "Grass", "Electric"], "guards": ["lapras"]}]
-        legend = {**record, "id": "suicune", "rarity": "legendary", "shiny_eligible": False,
+        legend = {**record, "id": "suicune", "rarity": "legendary", "shiny_eligible": True,
                   "underground": False}
         bosses = [{"id": "suicune", "burst": "surf", "hp": 10}]
         with tempfile.TemporaryDirectory() as temporary:
@@ -282,7 +284,7 @@ class ScoringTests(unittest.TestCase):
             for broken, error in (({"moves": ["missing-move"]}, "unknown move id"),
                                   ({"moves": [["surf"]]}, "distinct move ids"),
                                   ({"rarity": None}, "unknown rarity"),
-                                  ({"rarity": "legendary"}, "shiny eligibility"),
+                                  ({"shiny_eligible": "yes"}, "shiny eligibility"),
                                   ({"underground": "yes"}, "underground")):
                 write([{**record, **broken}])
                 with self.assertRaisesRegex(ValueError, error):

@@ -38,6 +38,9 @@ def main():
             for tab in page.locator("nav [data-tab]").all():
                 tab.click()
                 assert page.locator("#rows [data-i]").count(), f"empty {tab.get_attribute('data-tab')} tab"
+                for _ in range(2 if page.locator("#agg").is_visible() else 0):  # Max, then back.
+                    page.click("#agg")
+                    assert page.locator("#rows [data-i]").count(), "empty ranking after the average/max switch"
                 for region in page.locator("#regions button").all() if page.locator("#regions").is_visible() else []:
                     region.click()
                 page.locator("#rows [data-i]").first.click()  # The detail popup.
