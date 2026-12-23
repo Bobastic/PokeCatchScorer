@@ -1,6 +1,5 @@
 """Load and validate independent Pokémon/form, move, and biome records."""
 
-import hashlib
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,13 +9,13 @@ from scorer import BossInfo, Move, Pokemon, Stats, TYPE_CHART
 
 RARITIES = {"common", "uncommon", "rare", "legendary", "mega"}  # mega: megas and primals of legendaries ("Suprême").
 STATUSES = ("burn", "poison", "paralysis", "sleep", "freeze", "confusion", "tri")
+DATA = Path(__file__).parent / "data"
 STAT_NAMES = ("hp", "attack", "defense", "special_attack", "special_defense", "speed")
 
 
-def fingerprint(*paths: Path) -> str:
-    """Hash of a step's inputs, code included: stored in its output, so it reruns only when one changed."""
-    # Read as text, so Windows and Linux line endings give the same hash.
-    return hashlib.sha256("\0".join(f"{p.name}\0{p.read_text(encoding='utf-8')}" for p in paths).encode()).hexdigest()[:16]
+def read(name: str):
+    """A scraped file, as is."""
+    return json.loads((DATA / f"{name}.json").read_text(encoding="utf-8"))
 
 
 @dataclass(frozen=True)
@@ -76,14 +75,13 @@ def _number(value: object, label: str, *, zero_allowed: bool = False) -> float:
 
 
 def level_100_stats(base_stats: object) -> Stats:
-    """The game's level-100 stats: HP 2·base + 110, others 2·base + 5 (notes/game-rules.md)."""
     if not isinstance(base_stats, dict) or set(base_stats) != set(STAT_NAMES):
         raise ValueError("base_stats: expected exactly HP/Attack/Defense/SpA/SpD/Speed")
     values = [_number(base_stats[key], f"base_stats.{key}") for key in STAT_NAMES]
     return Stats(2 * values[0] + 110, *(2 * value + 5 for value in values[1:]))
 
 
-def load_data(directory: Path) -> GameData:
+def load_data(directory: Path = DATA) -> GameData:
     """Load and validate the scraped dataset (see scrape.py)."""
     moves: dict[str, Move] = {}
     for record in _records(directory / "moves.json"):

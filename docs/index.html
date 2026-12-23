@@ -7,7 +7,7 @@
 <link rel="icon" href="icon.png">
 <script>try { if (localStorage.getItem("theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
 <style>
-/* Design tokens. Components below only use these: no raw colors, sizes or radii. */
+/* Design tokens. Everything below, script included, takes its colors, font sizes, radii and shadows from here. */
 :root {
   color-scheme: dark;
   --bg: #141416; --panel: #1d1d21; --ink: #ecebe8; --muted: #9a9aa2; --line: #2e2e34; --track: #26262c; --hover: #24242a;
@@ -18,6 +18,14 @@
   --r-common: #f2f2f2; --r-uncommon: #3b82d6; --r-rare: #9b59d6; --r-legendary: #e6b800; --r-mega: #d6457f;
   --gold: #e3b341; --silver: #aab2c0;  /* A and B teams. */
   --c0: #f08a55; --c1: #b48cf0; --c2: #52c690; --c3: #6aa0f0; --c4: #f07ab0;  /* Formula parts. */
+  --gain: var(--bar-s);  /* Floors gained by a pick. */
+  --stat-low: hsl(0 60% 48%); --stat-high: hsl(140 60% 48%);
+  /* The game's own colors (bundle: a.TYPES and status tags), named after the data's ids. */
+  --type-Normal: #a8a77a; --type-Fire: #ee8130; --type-Water: #6390f0; --type-Grass: #7ac74c; --type-Electric: #f7d02c; --type-Ice: #96d9d6;
+  --type-Fighting: #c22e28; --type-Poison: #a33ea1; --type-Ground: #e2bf65; --type-Flying: #a98ff3; --type-Psychic: #f95587; --type-Bug: #a6b91a;
+  --type-Rock: #b6a136; --type-Ghost: #735797; --type-Dragon: #6f35fc; --type-Dark: #705746; --type-Steel: #b7b7ce; --type-Fairy: #d685ad;
+  --status-burn: #f0703a; --status-paralysis: #e8c41c; --status-poison: #b65ad6; --status-sleep: #9aa3b5; --status-freeze: #6ad0f0; --status-confusion: #ff8fd0;
+  --shadow-1: 0 4px 12px rgba(0, 0, 0, .25); --shadow-2: 0 8px 24px rgba(0, 0, 0, .3); --shadow-3: 0 24px 64px rgba(0, 0, 0, .4); --scrim: rgba(0, 0, 0, .55);
   --fs-1: 10px; --fs-2: 11px; --fs-3: 12px; --fs-4: 13px; --fs-5: 14px; --fs-6: 16px; --fs-7: 18px;
   --rad-1: 4px; --rad-2: 6px; --rad-3: 10px; --rad-4: 14px; --rad-pill: 999px;
   --ctl: 28px;  /* Toolbar control height: tags and buttons. */
@@ -50,7 +58,9 @@ h1 { font-size: var(--fs-6); margin: 0; letter-spacing: -.01em; display: flex; a
 h2, h3 { font-size: var(--fs-5); margin: 0; }
 .muted { color: var(--muted); font-size: var(--fs-3); }
 .name { font-weight: 600; }
-.pc .name, .box h3, .who .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc .name, .box h3, .who .name, .slots .name, .picks .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Small caps over a list. */
+.tt i, .teams > b, .mini .lbl { font-size: var(--fs-1); font-weight: 700; font-style: normal; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 [data-i] { cursor: pointer; }
 .help, .mv, .badge[title] { cursor: help; }
 
@@ -60,7 +70,7 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 [data-r="rare"] { --c: var(--r-rare); }
 [data-r="legendary"] { --c: var(--r-legendary); --c-ink: var(--on-light); --c-shadow: none; }
 [data-r="mega"] { --c: var(--r-mega); }
-.on-c { background: var(--c); color: var(--c-ink, var(--on-color)); text-shadow: var(--c-shadow, var(--text-shadow)); }
+.on-c, .tag[aria-pressed="true"] { background: var(--c); color: var(--c-ink, var(--on-color)); text-shadow: var(--c-shadow, var(--text-shadow)); }
 .o { --bar: var(--bar-o); } .d { --bar: var(--bar-d); } .s { --bar: var(--bar-s); }
 .f-bosses { --bar: var(--f-bosses); } .f-biomes { --bar: var(--f-biomes); } .f-tower { --bar: var(--f-tower); }
 .f-league { --bar: var(--f-league); } .f-raids { --bar: var(--f-raids); } .f-chasm { --bar: var(--f-chasm); } .f-candy { --bar: var(--f-candy); }
@@ -75,13 +85,13 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .tag { padding: 0 10px;  /* Every filter fits on one line on a full HD screen. */
   border-color: color-mix(in srgb, var(--c) 70%, transparent); border-radius: var(--rad-pill); }
 .tag:hover { background: color-mix(in srgb, var(--c) 15%, transparent); }
-.tag[aria-pressed="true"] { border-color: var(--c); background: var(--c); color: var(--c-ink, var(--on-color)); text-shadow: var(--c-shadow, var(--text-shadow)); }
-.btn { background: var(--panel); border-color: var(--line); border-width: 1px; border-radius: var(--rad-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tag[aria-pressed="true"] { border-color: var(--c); }
+.btn { background: var(--panel); border-color: var(--line); border-width: 1px; border-radius: var(--rad-2); font-variant-numeric: tabular-nums; }
 .btn:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
 /* Mean/max switch: a label on each side of the track, the active one in full ink. */
 .switch { height: var(--ctl); display: inline-flex; align-items: center; gap: 6px; padding: 0 4px; border: 0; font-size: var(--fs-4); font-weight: 600; color: var(--muted); }
 .switch i { width: 32px; height: 18px; padding: 2px; border-radius: var(--rad-pill); background: var(--accent); }
-.switch i::before { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: var(--on-color); transition: translate .15s; }
+.switch i::before { content: ""; display: block; width: 14px; height: 14px; border-radius: var(--rad-pill); background: var(--on-color); transition: translate .15s; }
 .switch[aria-checked="true"] i::before { translate: 14px; }
 .switch[aria-checked="false"] span:first-child, .switch[aria-checked="true"] span:last-child { color: var(--ink); }
 /* Balance of a score's grades: each colored part of the track is a grade's share, cut at --a and --b.
@@ -95,8 +105,8 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
   background: linear-gradient(to right, var(--bar-o) var(--at), var(--bar-s) var(--at) var(--to), var(--bar-d) var(--to)); }
 .cuts input { appearance: none; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; background: none; cursor: pointer; }
 .cuts.two input { pointer-events: none; }
-.cuts input::-webkit-slider-thumb { appearance: none; pointer-events: auto; width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--ink); }
-.cuts input::-moz-range-thumb { pointer-events: auto; width: var(--thumb); height: var(--thumb); border: 0; border-radius: 50%; background: var(--ink); }
+.cuts input::-webkit-slider-thumb { appearance: none; pointer-events: auto; width: var(--thumb); height: var(--thumb); border: 0; border-radius: var(--rad-pill); background: var(--ink); }
+.cuts input::-moz-range-thumb { pointer-events: auto; width: var(--thumb); height: var(--thumb); border: 0; border-radius: var(--rad-pill); background: var(--ink); }
 .search { height: var(--ctl); width: 96px; margin-left: -12px; padding: 0 8px; font: inherit; font-size: var(--fs-5); color: var(--ink);
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--rad-2); }
 .search:focus { outline: none; border-color: var(--accent); }
@@ -117,12 +127,13 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .chip { background: var(--c); color: var(--on-color); text-shadow: var(--text-shadow); font-size: var(--fs-2); font-weight: 600;
   border-radius: var(--rad-1); padding: 1px 6px; }
 .chip.sm { font-size: var(--fs-1); padding: 0 4px; }
-/* Type chip hover popup: a popover, so it shows above the modal dialog too. */
-.tt { position: fixed; inset: auto; margin: 0; pointer-events: none; max-width: 300px; padding: 8px 10px; font-size: var(--fs-3);
-  background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--rad-2); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+/* Popovers: the tab menu, and the type chip's hover popup, which has to show above the modal dialog too. */
+.menu, .tt { position: fixed; inset: auto; margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--rad-2); }
+.tt { pointer-events: none; max-width: 300px; padding: 8px 10px; font-size: var(--fs-3);
+  color: var(--ink); box-shadow: var(--shadow-2); }
 .tt:popover-open { display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; }
 .tt .chips { flex-wrap: wrap; }
-.tt i { grid-column: 1 / -1; font-style: normal; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tt i { grid-column: 1 / -1; }
 .tt i ~ i { margin-top: 4px; }
 .pill { background: var(--track); font-size: var(--fs-2); font-weight: 600; font-variant-numeric: tabular-nums; border-radius: var(--rad-1); padding: 0 5px; }
 .badge { --c: var(--muted); background: var(--c); color: var(--on-color); text-shadow: var(--text-shadow); border: 1px solid var(--c); border-radius: var(--rad-1); font-size: var(--fs-1); font-weight: 700;
@@ -133,7 +144,7 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .gauges { width: 100%; display: grid; grid-template-columns: auto 1fr 24px; gap: 3px 6px; align-items: center; }
 .gauges .l { font-size: var(--fs-1); font-weight: 700; color: var(--muted); letter-spacing: .04em; }
 .gauges b { font-size: var(--fs-2); text-align: right; font-variant-numeric: tabular-nums; color: var(--muted); }
-.g { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.g { height: 6px; border-radius: var(--rad-pill); background: var(--track); overflow: hidden; }
 .g i { display: block; height: 100%; background: var(--bar, var(--muted)); }
 .bar { height: 8px; border-radius: var(--rad-pill); overflow: hidden; background: var(--track); }
 .bar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, color-mix(in srgb, var(--bar, var(--accent)) 45%, transparent), var(--bar, var(--accent))); }
@@ -143,18 +154,17 @@ h2, h3 { font-size: var(--fs-5); margin: 0; }
 .wrap { max-width: 1880px; margin: 0 auto; padding: 0 16px 12px; }
 header.top { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 nav { display: flex; gap: 2px; }
-nav button { border: 0; color: var(--muted); font-weight: 600; padding: 9px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+nav button { display: inline-flex; align-items: center; gap: 5px; border: 0; color: var(--muted); font-weight: 600; padding: 9px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 nav button[aria-selected="true"], nav button.on { color: var(--ink); border-color: var(--accent); }
 /* Tab icon: a game item sprite (--ico, set from ICONS) at its native size, its padding cropped. */
-nav button { display: inline-flex; align-items: center; gap: 5px; }
 nav button::before { content: ""; width: 26px; height: 26px; margin: -5px 0; background: var(--ico) center no-repeat; image-rendering: pixelated; }
-.menu { position: fixed; inset: auto; margin: 0; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--rad-2); }
+.menu { padding: 4px; }
 .menu:popover-open { display: grid; gap: 2px; }
 .menu button { text-align: left; margin: 0; padding: 7px 12px; border: 0; border-radius: var(--rad-1); }
 .menu button:hover { background: var(--hover); color: var(--ink); }
 .menu button[aria-selected="true"] { background: var(--accent); color: var(--on-color); }
 #built { margin-left: auto; }
-.info { border: 1px solid var(--line); border-radius: 50%; width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
+.info { border: 1px solid var(--line); border-radius: var(--rad-pill); width: 18px; height: 18px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; }
 .theme { border: 0; padding: 0 2px; font-size: var(--fs-6); line-height: 1; color: var(--muted); }
 .theme:hover { color: var(--ink); }
 .theme::after { content: "☾\FE0E"; }  /* Shows the current theme. */
@@ -192,23 +202,19 @@ section { margin-bottom: 10px; }
 .box li { display: flex; align-items: center; gap: 3px; height: 32px; padding: 0 4px 0 2px; border-left: 3px solid var(--c); }
 .box li:nth-child(even) { background: color-mix(in srgb, var(--track) 45%, transparent); }
 .box li:hover { background: var(--hover); }
-/* Name and grade share a line when the column is wide, stack when narrow. */
-/* A biome's best team, then its A and B teams, above its ranking. */
 /* Boss or biome header: a wash of its types' colors (--t1..3). */
 .box > header.typed { padding: 5px 4px; background: linear-gradient(100deg, color-mix(in srgb, var(--t1) 24%, transparent),
   color-mix(in srgb, var(--t2, var(--t1)) 16%, transparent), color-mix(in srgb, var(--t3, var(--t2, var(--t1))) 24%, transparent)); }
 /* Skeleton column filling a short page: a sprite disc, then placeholder rows. */
 .ghost { opacity: .75; }
 .ghost > header { padding: 5px 4px; }
-.ghost .spr { width: 40px; height: 40px; border-radius: 50%; background: var(--track); }
+.ghost .spr { width: 40px; height: 40px; border-radius: var(--rad-pill); background: var(--track); }
 .ghost ol { flex: 1; background: linear-gradient(transparent 10px, var(--track) 10px 22px, transparent 22px) 12px 2px / 70% 32px repeat-y; }
-/* A league trainer's team, under its header. */
 .foes { display: flex; flex-wrap: wrap; justify-content: center; gap: 1px; padding: 3px; border-bottom: 1px solid var(--line); }
 .teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 8px; padding: 4px 6px 6px; border-bottom: 1px solid var(--line); }
 .teams.solo { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
 .teams.solo .team { width: calc(50% - 4px); justify-self: center; }
-.teams > b { grid-column: 1 / -1; text-align: center; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; line-height: 12px; color: var(--muted); }
-/* Gold for A, silver for B. */
+.teams > b { grid-column: 1 / -1; text-align: center; line-height: 12px; }
 .team { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 4px 3px 3px; border-radius: var(--rad-2);
   --t: var(--silver); background: color-mix(in srgb, var(--t) 10%, var(--track)); border: 1px solid color-mix(in srgb, var(--t) 45%, transparent); }
 .team:first-of-type { --t: var(--gold); }
@@ -217,19 +223,19 @@ section { margin-bottom: 10px; }
   font-size: var(--fs-1); font-weight: 800; line-height: 12px; background: var(--t); color: var(--on-light); }
 .team > span { display: flex; justify-content: center; overflow: hidden; border-radius: var(--rad-1); background: var(--panel); box-shadow: inset 0 -2px 0 var(--c); }
 .team > span:hover { background: var(--hover); }
-/* A non-shiny twin. */
 .plain { position: relative; }
 .plain > svg { position: absolute; top: 0; right: 0; width: 15px; height: 15px; border-radius: var(--rad-1); background: var(--panel); fill: var(--gold); stroke: var(--ink); stroke-width: 1.5; pointer-events: none; }
 .plain > svg .gap { stroke: var(--panel); stroke-width: 3.5; }
+/* Name and grade share a line when the column is wide, stack when narrow. */
 .who { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 4px; line-height: 14px; font-size: var(--fs-3); }
 
 /* Breakdown popup. */
 dialog { border: 1px solid var(--line); border-radius: var(--rad-4); background: var(--panel); color: var(--ink);
-  padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: 0 24px 64px rgba(0, 0, 0, .4); }
-dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
+  padding: 0; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); box-shadow: var(--shadow-3); }
+dialog::backdrop { background: var(--scrim); backdrop-filter: blur(3px); }
 .dlg-head { display: flex; gap: 14px; align-items: center; padding: 14px 16px; border-bottom: 1px solid var(--line);
   background: linear-gradient(120deg, color-mix(in srgb, var(--c) 28%, transparent), transparent 75%); }
-.dlg-head .spr { border-radius: 50%; background: var(--panel); box-shadow: 0 0 0 2px var(--c), 0 4px 12px rgba(0, 0, 0, .25); }
+.dlg-head .spr { border-radius: var(--rad-pill); background: var(--panel); box-shadow: 0 0 0 2px var(--c), var(--shadow-1); }
 .dlg-head h2 { font-size: var(--fs-7); margin-bottom: 2px; }
 .dlg-head .x { margin-left: auto; align-self: flex-start; font-size: var(--fs-7); line-height: 1; color: var(--muted); border: 0; padding: 2px 4px; }
 .profile { display: grid; grid-template-columns: 170px 1fr; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
@@ -245,10 +251,10 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
 .parts { display: grid; grid-template-columns: auto auto 1fr; gap: 3px 12px; font-size: var(--fs-4); align-items: baseline; }
 .parts > b { font-variant-numeric: tabular-nums; text-align: right; }
 .formula b, .parts > span:first-child, .parts > .k { font-weight: 700; }
-.note, .vs, .mini .lbl, .dlg-foot { color: var(--muted); font-size: var(--fs-3); }
+.note, .vs, .dlg-foot { color: var(--muted); font-size: var(--fs-3); }
 .vs { margin-top: 6px; }
 .mini { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: center; font-size: var(--fs-4); margin-top: 6px; }
-.mini .lbl { grid-column: 1 / -1; margin-top: 6px; font-size: var(--fs-1); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.mini .lbl { grid-column: 1 / -1; margin-top: 6px; }
 .dlg-foot { padding: 10px 16px; border-top: 1px solid var(--line); background: var(--bg); }
 
 /* Team builder. */
@@ -257,15 +263,15 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
 .slots > * { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 76px; padding: 2px; background: var(--track);
   border: 1px solid var(--line); border-bottom: 3px solid var(--c, var(--line)); border-radius: var(--rad-2); }
 .slots > button:hover { background: var(--hover); border-color: var(--accent); }
-.slots .name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-2); }
+.slots .name { font-size: var(--fs-2); }
 .build-bar { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 8px; }
 .build-bar .search { flex: 1 1 140px; margin: 0; }
 .build-head { padding: 0 16px 4px; text-align: right; }
 .picks { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line); }
 .picks > button { display: flex; align-items: center; gap: 8px; width: 100%; height: 34px; padding: 0 16px 0 10px; border: 0; border-left: 3px solid var(--c); text-align: left; font-size: var(--fs-4); }
 .picks > button:hover { background: var(--hover); }
-.picks .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picks b { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--bar-s); }
+.picks .name { flex: 1; min-width: 0; }
+.picks b { min-width: 5ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--gain); }
 .build-open { width: 100%; padding: 5px 4px; border: 0; border-bottom: 1px solid var(--line); font-size: var(--fs-3); font-weight: 600; color: var(--accent); }
 .build-open:hover { background: var(--hover); }
 
@@ -349,13 +355,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .55); backdrop-filter: blur(3px); }
 <script>
 const D = window.SCORES, K = D.k, C = D.chasm;  // K: game constants shown in the formulas; C: the chapter tab.
 const mons = D.pokemon, byId = Object.fromEntries(mons.map((p, i) => [p.id, i]));
-// Game colors (bundle: a.TYPES and status tags), keyed by the data's English ids.
-const TYPE_COLORS = {
-  Normal: "#A8A77A", Fire: "#EE8130", Water: "#6390F0", Grass: "#7AC74C", Electric: "#F7D02C", Ice: "#96D9D6",
-  Fighting: "#C22E28", Poison: "#A33EA1", Ground: "#E2BF65", Flying: "#A98FF3", Psychic: "#F95587", Bug: "#A6B91A",
-  Rock: "#B6A136", Ghost: "#735797", Dragon: "#6F35FC", Dark: "#705746", Steel: "#B7B7CE", Fairy: "#D685AD",
-};
-const STATUS_COLORS = { burn: "#f0703a", paralysis: "#e8c41c", poison: "#b65ad6", sleep: "#9aa3b5", freeze: "#6ad0f0", confusion: "#ff8fd0" };
+const TYPES = ["Normal", "Fire", "Water", "Grass", "Electric", "Ice", "Fighting", "Poison", "Ground", "Flying", "Psychic", "Bug", "Rock", "Ghost", "Dragon", "Dark", "Steel", "Fairy"];  // In the game's order.
+const typeColor = t => `var(--type-${t})`, statusColor = st => `var(--status-${st})`;
 const RARITIES = ["common", "uncommon", "rare", "legendary", "mega"];
 // A boss's region is its species' home region (forms: dex = species × 100 + n): [name, last dex], from the game.
 const REGIONS = D.regions;
@@ -493,7 +494,7 @@ const I18N = {
     tabs: { overall: "Overall", bosses: "Bosses", biomes: "Underground", candy: "Factory", tower: "Tower", league: "Elite 4", raids: "Mega raids", chasm: "Giant Chasm Carry" },
     short: { o: "OFF", d: "DEF", s: "SPD", ko: "KO", bosses: "BOSS", biomes: "UNDER", candy: "FACTORY", tower: "TOWER", league: "ELITE 4", raids: "RAID", chasm: "CHASM" },
     grade: { o: "Offensive score", d: "Defensive score", s: "Speed" },
-    types: Object.fromEntries(Object.keys(TYPE_COLORS).map(t => [t, t])),
+    types: Object.fromEntries(TYPES.map(t => [t, t])),
     rarities: { common: "Common", uncommon: "Uncommon", rare: "Rare", legendary: "Legendary", mega: "Supreme" },
     regions: Object.fromEntries(REGIONS.map(([k]) => [k, D.en[k] ?? k])),
     statusTag: { burn: "BRN", paralysis: "PAR", poison: "PSN", sleep: "SLP", freeze: "FRZ", confusion: "CNF" },
@@ -617,8 +618,10 @@ const kf = x => x.toLocaleString(T.locale);  // A game constant, as is.
 const pct = x => nf(x * 100, x < 0.1 ? 2 : 1) + T.pct;
 const cap = s => s[0].toUpperCase() + s.slice(1);
 const $ = id => document.getElementById(id);
-const chips = (types, size = "") => `<span class="chips">${types.map(t => `<span class="chip ${size}" data-type="${t}" style="--c:${TYPE_COLORS[t]}">${T.types[t]}</span>`).join("")}</span>`;
-const statusBadge = (st, tip) => `<span class="badge" style="--c:${STATUS_COLORS[st]}" title="${esc(tip)}">${T.statusTag[st]}</span>`;
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch {} };  // Private windows can refuse storage.
+const chips = (types, size = "") => `<span class="chips">${types.map(t => `<span class="chip ${size}" data-type="${t}" style="--c:${typeColor(t)}">${T.types[t]}</span>`).join("")}</span>`;
+const statusBadge = (st, tip) => `<span class="badge" style="--c:${statusColor(st)}" title="${esc(tip)}">${T.statusTag[st]}</span>`;
+const closeButton = () => `<button class="x" aria-label="${T.ui.close}" title="${T.ui.close}" data-close>×</button>`;
 const move = j => j >= 0 ? esc(D.moves[j]) : "—";
 
 // Game sprites are 68x56 with padding: crop to the content box and scale it into a size x size square.
@@ -655,22 +658,22 @@ function best(list) {
 }
 const rank = (m, ids) => ids.slice().sort((a, b) => value(m, b) - value(m, a));
 const bossMon = b => mons[byId[b.id]];
-const isBoss = () => state.tab === "bosses" || state.tab === "raids";  // Both hold boss fights (bossBody).
-const matchup = m => m.name || bossMon(m).name;  // Its boss, biome, type or trainer.
-const region = b => b.region;
+const isBoss = () => state.tab === "bosses" || state.tab === "raids";
+const matchup = m => m.name || bossMon(m).name;
+const BY_REGION = ["bosses", "league"];
 
 // list: the tab's bosses or biomes; grades: its {o, d, s}; score: each Pokémon's card score (both set by aggregate).
 const TABS = {
   overall: { list: [], top: LONG },
   bosses: { list: D.bosses, top: TOP },
-  raids: { list: D.raids, top: TOP },  // Not in Overall by default: one a week.
+  raids: { list: D.raids, top: TOP },
   biomes: { list: D.biomes, top: TOP },
-  candy: { list: D.candy, top: TOP },  // Not in Overall by default.
+  candy: { list: D.candy, top: TOP },
   tower: { list: [], grades: D.tower, top: LONG },
-  league: { list: D.league, top: TOP },  // Not in Overall by default.
-  chasm: { list: [], grades: C, top: LONG },  // Not in Overall by default: one niche run.
+  league: { list: D.league, top: TOP },
+  chasm: { list: [], grades: C, top: LONG },
 };
-// Game item sprites: Town Map, Master Ball, King's Rock, Mega symbol, Explorer Kit, Rare Candy, Vs. Recorder, DNA Splicers (found in the Giant Chasm); the Elite menu's medal.
+// DNA Splicers: found in the Giant Chasm.
 const ICONS = { overall: "ui/town-map", bosses: "items/master-ball", league: "items/kings-rock", raids: "ui/mega-symbol",
   biomes: "ui/explorer-kit", candy: "items/rare-candy", tower: "ui/vs-recorder", chasm: "items/dna-splicers", elite: "ui/medal-gold" };
 const setIcon = (el, k) => el.style.setProperty("--ico", `url(https://pokecatch-online.pages.dev/assets/${ICONS[k]}.png)`);
@@ -689,7 +692,6 @@ function aggregate() {
   TABS.overall.score = mons.map((_, i) => state.fields.reduce((a, f) => a + TABS[f].score[i], 0) / state.fields.length);
 }
 const fieldList = () => new Intl.ListFormat(T.locale).format(state.fields.map(f => T.tabs[f]));
-// Column header, per boss or biome.
 const bossHead = b => `${sprite(bossMon(b), 40)}<div class="nm"><h3>${esc(bossMon(b).name)}</h3>${chips(bossMon(b).types, "sm")}</div>`;
 const HEAD = {
   bosses: bossHead, raids: bossHead,
@@ -715,7 +717,7 @@ function readHash() {
   if (TABS[h.get("tab")]) state.tab = h.get("tab");
   if (REGIONS.some(([k]) => k === h.get("region"))) state.region = h.get("region");
   state.rarity = (h.get("rarity") || "").split(",").filter(r => RARITIES.includes(r));
-  state.types = (h.get("types") || "").split(",").filter(t => TYPE_COLORS[t]);
+  state.types = (h.get("types") || "").split(",").filter(t => TYPES.includes(t));
   state.q = h.get("q") || "";
   if (AGG[h.get("agg")]) state.agg = h.get("agg");
   readCuts(k => h.get(k));
@@ -731,7 +733,7 @@ function readHash() {
 const rebalanced = () => Object.keys(DEF_CUTS).filter(f => state.cuts[f].join() !== DEF_CUTS[f].join() && (state.tab === f || state.tab === "overall" && state.fields.includes(f)));
 function writeHash() {
   const h = new URLSearchParams({ tab: state.tab });
-  if (state.tab === "bosses" || state.tab === "league") h.set("region", state.region);
+  if (BY_REGION.includes(state.tab)) h.set("region", state.region);
   if (state.rarity.length) h.set("rarity", state.rarity);
   if (state.types.length) h.set("types", state.types);
   if (state.q) h.set("q", state.q);
@@ -767,11 +769,11 @@ function render() {
   const gauges = tab.grades ? ["o", "d", "s"].filter(k => tab.grades[k]).map(k => [T.short[state.tab === "chasm" ? "ko" : k], k, tab.grades[k]])
     : state.fields.map(f => [T.short[f], "f-" + f, TABS[f].score]);
   document.querySelectorAll("nav [data-tab]").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === state.tab));
-  const elite = !!$("elite-menu").querySelector(`[data-tab=${state.tab}]`);  // The menu's button names the open tab.
+  const elite = !!$("elite-menu").querySelector(`[data-tab=${state.tab}]`);
   $("elite").classList.toggle("on", elite);
   $("elite").textContent = `${T.elite}${elite ? ` · ${T.tabs[state.tab]}` : ""} ▾`;
   setIcon($("elite"), elite ? state.tab : "elite");
-  $("regions").hidden = state.tab !== "bosses" && state.tab !== "league";
+  $("regions").hidden = !BY_REGION.includes(state.tab);
   $("fields").hidden = state.tab !== "overall";
   $("agg").hidden = !paged;
   $("agg").setAttribute("aria-checked", isMax());
@@ -787,10 +789,8 @@ function render() {
   spdL.textContent = share("s", b - a);
   defL.textContent = share("d", PARTS - b);
   [...track.children].forEach((r, k) => { r.value = cuts[k] ?? b; r.ariaValueText = [offL, spdL, defL].filter(l => !l.hidden).map(l => l.textContent).join(", "); });
-  $("fields").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.fields.includes(b.dataset.v)));
-  $("regions").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.v === state.region));
-  $("rarity").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.rarity.includes(b.dataset.v)));
-  $("types").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", state.types.includes(b.dataset.v)));
+  for (const [id, on] of [["fields", state.fields], ["regions", [state.region]], ["rarity", state.rarity], ["types", state.types]])
+    for (const b of $(id).children) b.setAttribute("aria-pressed", on.includes(b.dataset.v));
   $("clear").disabled = !state.rarity.length && !state.types.length && !state.q && !rebalanced().length;
   if ($("q").value !== state.q) $("q").value = state.q;
 
@@ -799,7 +799,6 @@ function render() {
     && (!state.types.length || mons[i].types.some(t => state.types.includes(t)))
     && (!q || fold(mons[i].name).includes(q)));
 
-  // Top ranking: portrait cards with a gauge per grade.
   const shown = ids.slice().sort((a, b) => tab.score[b] - tab.score[a]);
   $("overall-title").textContent = paged ? T.top(Math.min(n, shown.length)) : T.ranking(shown.length);  // Card-only tabs load as you scroll.
   $("overall-sub").textContent = T.sub[state.tab]();
@@ -830,11 +829,10 @@ function render() {
   lazy.unobserve($("end"));
   lazy.observe($("end"));
 
-  // Per-boss / per-biome rankings, a page at a time.
   $("detail-sec").hidden = !paged;
   if (!paged) return writeHash();
   $("detail-title").textContent = T.detail[state.tab];
-  const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => ["biomes", "candy", "raids"].includes(state.tab) || region(m) === state.region);
+  const fights = tab.list.map((m, mi) => [m, mi]).filter(([m]) => !BY_REGION.includes(state.tab) || m.region === state.region);
   const per = page(), pages = Math.ceil(fights.length / per);
   state.page = Math.max(0, Math.min(state.page, pages - 1));
   $("pager").hidden = pages < 2;
@@ -843,7 +841,7 @@ function render() {
   const cols = ids.length ? fights.slice(state.page * per, (state.page + 1) * per) : [];
   ranked = Object.fromEntries(cols.map(([m, mi]) => [mi, rank(m, ids)]));
   $("detail").innerHTML = cols.map(([m, mi]) =>
-    `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${TYPE_COLORS[t]}`).join(";")}">${HEAD[state.tab](m)}</header>${foes(m)}${teams(m)}${builds[m.id || m.types?.[0]] === m ? `<button class="build-open" data-build="${m.id || m.types[0]}">${T.build.open}</button>` : ""}<ol>` +
+    `<article class="box" data-m="${mi}"><header class="typed" style="${(m.types || bossMon(m).types).map((t, k) => `--t${k + 1}:${typeColor(t)}`).join(";")}">${HEAD[state.tab](m)}</header>${foes(m)}${teams(m)}${builds[m.id || m.types?.[0]] === m ? `<button class="build-open" data-build="${m.id || m.types[0]}">${T.build.open}</button>` : ""}<ol>` +
     rows(m, mi, 0) + `</ol></article>`).join("") +
     // A short last page (Kanto has 5 bosses) ends with skeleton columns, not a gap.
     `<article class="box ghost" aria-hidden="true"><header><span class="spr"></span></header><ol></ol></article>`.repeat(cols.length && per - cols.length);
@@ -865,7 +863,8 @@ $("detail").addEventListener("scroll", e => {  // Capture: scroll doesn't bubble
 $("regions").innerHTML = REGIONS.map(([k]) => `<button class="tag" data-v="${k}" data-t="regions.${k}"></button>`).join("");
 $("fields").innerHTML = FIELDS.map(k => `<button class="tag" data-v="${k}" style="--c:var(--f-${k})" data-t="tabs.${k}"></button>`).join("");
 $("rarity").innerHTML = RARITIES.map(k => `<button class="tag" data-v="${k}" data-r="${k}" data-t="rarities.${k}"></button>`).join("");
-$("types").innerHTML = Object.entries(TYPE_COLORS).map(([k, c]) => `<button class="tag" data-v="${k}" data-type="${k}" style="--c:${c}" data-t="types.${k}"></button>`).join("");
+$("types").innerHTML = TYPES.map(k => `<button class="tag" data-v="${k}" data-type="${k}" style="--c:${typeColor(k)}" data-t="types.${k}"></button>`).join("");
+const within = (el, x) => el.style.left = Math.max(8, Math.min(x, innerWidth - el.offsetWidth - 8)) + "px";  // Keeps a popover on screen.
 // Case- and accent-insensitive: "lancar" finds Lançargot.
 const fold = s => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 const toggle = (list, v) => list.includes(v) ? list.filter(x => x !== v) : [...list, v];
@@ -879,23 +878,23 @@ document.querySelector("nav").onclick = e => {
 $("elite-menu").ontoggle = e => {  // Under its button; the top layer isn't clipped by the phone's scrolling nav.
   if (e.newState !== "open") return;
   const r = $("elite").getBoundingClientRect();
-  e.target.style.left = Math.max(8, Math.min(r.left, innerWidth - e.target.offsetWidth - 8)) + "px";
+  within(e.target, r.left);
   e.target.style.top = r.bottom + "px";
 };
 $("regions").onclick = e => e.target.dataset.v && set({ region: e.target.dataset.v, page: 0 });
 $("fields").onclick = e => {  // Never empty: the last mode stays on.
   const fields = e.target.dataset.v && FIELDS.filter(f => toggle(state.fields, e.target.dataset.v).includes(f));
   if (!fields?.length) return;
-  try { localStorage.setItem("fields", fields); } catch {}
+  save("fields", fields);
   set({ fields });
 };
 $("agg").onclick = () => {
   const agg = isMax() ? "mean" : "max";
-  try { localStorage.setItem("agg", agg); } catch {}
+  save("agg", agg);
   set({ agg });
 };
 function setCuts(f, cuts) {
-  try { localStorage.setItem("cut-" + f, cuts); } catch {}
+  save("cut-" + f, cuts);
   state.cuts[f] = cuts;
   tally(f);
 }
@@ -924,18 +923,16 @@ function block(label, desc, cls, grade, formula, rows, x, med, extra = "") {
     (x ? `<div class="vs">x = ${x} · ${T.median} ${med}</div>` : "") + extra + `</div>`;
 }
 
-// list: [[Pokémon index, value, guard?], ...]; unit: "rounds" or "dmg".
-function opponents(label, list, unit) {
-  return `<div class="mini"><span class="lbl">${label}</span>` + list.map(([j, v, guard]) =>
-    `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}${guard ? `<span class="badge">${T.guard} ×${kf(K.guard)}</span>` : ""}</span>` +
-    `<b>${nf(v, unit === "dmg" ? 0 : 1)} ${T.pool[unit + "_u"]}</b>`
-  ).join("") + `</div>`;
-}
+// list: [[Pokémon index, value as text, note?], ...].
+const spriteList = (label, list) => `<div class="mini"><span class="lbl">${label}</span>` + list.map(([j, v, note = ""]) =>
+  `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}${note}</span><b>${v}</b>`).join("") + `</div>`;
+// unit: "rounds" or "dmg".
+const opponents = (label, list, unit) => spriteList(label, list.map(([j, v, guard]) =>
+  [j, `${nf(v, unit === "dmg" ? 0 : 1)} ${T.pool[unit + "_u"]}`, guard ? `<span class="badge">${T.guard} ×${kf(K.guard)}</span>` : ""]));
 
 function bossBody(m, i) {
   const [best, hit, sts, use, off, tm, td, cm, cd, bm, bd, def, dot, para, lock, conf] = m.x[i];
   const k = T.tok, b = T.boss, boss = esc(bossMon(m).name);
-  // Status terms show only when non-zero: turns spent on status moves, burn/poison damage.
   const offense = block(T.grade.o, b.offDesc(boss), "o", m.o[i],
     `x = ${tok(0, k.hit)}` + (use ? ` × (1 − ${tok(1, k.use)})` : "") + (dot ? ` + ${tok(3, k.dot)} × 1/${Math.round(1 / K.tick)}` : ""),
     [[0, k.hit, pct(hit), b.hit(move(best), nf(hit * m.bhp), nf(m.bhp))],
@@ -972,11 +969,9 @@ function poolBody(m, i, ctx, where) {
   return { ctx, body: offense + defense + speed };
 }
 
-// Chapter tab: actions per run, the leader's share, and where the time goes.
 function chasmBody(i) {
   const [total, boss, slow, deaths] = C.x[i], t = T.chasm, k = T.tok;
-  const where = `<div class="mini"><span class="lbl">${t.slow}</span>` + slow.map(([j, a, n]) =>
-    `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}</span><b>${t.each(nf(a, 1), nf(n, 1))}</b>`).join("") + `</div>`;
+  const where = spriteList(t.slow, slow.map(([j, a, n]) => [j, t.each(nf(a, 1), nf(n, 1))]));
   return {
     ctx: t.ctx(esc(C.name), C.rank),
     body: block(t.label, t.desc, "o", C.o[i], "",
@@ -986,11 +981,9 @@ function chasmBody(i) {
   };
 }
 
-// League tab: actions to beat a trainer's team, damage per turn, and the HP the whole team costs.
 function leagueBody(m, i) {
   const [actions, costs, harm] = m.x[i], total = costs.reduce((a, c) => a + c, 0), t = T.league, k = T.tok, name = esc(m.name);
-  const per = `<div class="mini"><span class="lbl">${t.foes}</span>` + m.team.map((j, n) =>
-    `${sprite(mons[j], 24)}<span>${esc(mons[j].name)}</span><b>${pct(costs[n])}</b>`).join("") + `</div>`;
+  const per = spriteList(t.foes, m.team.map((j, n) => [j, pct(costs[n])]));
   return {
     ctx: t.ctx(name),
     body: block(T.grade.o, t.offDesc(name), "o", m.o[i], `x = 1 / ${tok(0, k.actions)}`,
@@ -1001,7 +994,6 @@ function leagueBody(m, i) {
   };
 }
 
-// Overall tab: the chosen field scores; each opens that tab's breakdown.
 function fieldsBody(i) {
   return {
     ctx: T.fields.ctx,
@@ -1010,7 +1002,6 @@ function fieldsBody(i) {
   };
 }
 
-// A boss or biome tab's top: the mean or best grade, with its best and worst matchups.
 function meanBody(tab, i) {
   const t = T.mean, [one, many] = t.units[state.tab];
   const scores = tab.list.map((m, mi) => [mi, value(m, i)]).sort((a, b) => b[1] - a[1]);
@@ -1028,15 +1019,14 @@ function meanBody(tab, i) {
   };
 }
 
-// The Pokémon itself: level-100 stats and its moves in learn order.
 const STAT_MAX = Math.max(...mons.flatMap(p => p.stats));
 function profile(p) {
-  const stats = p.stats.map((v, k) => `<span class="l">${T.stats[k]}</span><div class="g"><i style="width:${100 * v / STAT_MAX}%;--bar:hsl(${Math.min(140, 220 * v / STAT_MAX)} 60% 48%)"></i></div><b>${v}</b>`).join("");
+  const stats = p.stats.map((v, k) => `<span class="l">${T.stats[k]}</span><div class="g"><i style="width:${100 * v / STAT_MAX}%;--bar:color-mix(in hsl, var(--stat-high) ${Math.min(100, 157 * v / STAT_MAX)}%, var(--stat-low))"></i></div><b>${v}</b>`).join("");
   const moves = p.mv.map(j => {
     const [type, power, cat, st, chance, acc] = D.mdata[j];
     const tip = T.move(T.types[type], T.categories[cat], power, Math.round(acc * 100), st && `${T.status[st]} ${Math.round(chance * 100)}${T.pct}`);
-    return `<span class="mv" style="--c:${TYPE_COLORS[type]}" title="${esc(tip)}">${esc(D.moves[j])}` +
-      (power ? ` <b>${power}</b>` : st ? ` <b style="color:${STATUS_COLORS[st]}">${T.statusTag[st]}</b>` : "") + `</span>`;
+    return `<span class="mv" style="--c:${typeColor(type)}" title="${esc(tip)}">${esc(D.moves[j])}` +
+      (power ? ` <b>${power}</b>` : st ? ` <b style="color:${statusColor(st)}">${T.statusTag[st]}</b>` : "") + `</span>`;
   }).join("");
   return `<div class="profile"><div class="gauges">${stats}</div><div class="moves">${moves}</div></div>`;
 }
@@ -1055,7 +1045,7 @@ function openDetail(i, mi) {
   const back = mi != null && tab.list.length;
   $("dlg").innerHTML = `<div class="dlg-head" data-r="${p.rarity}">${sprite(p, 56)}<div><h2>${esc(p.name)} ${chips(p.types)}</h2>` +
     `<div class="muted">${back ? `<button class="link" data-back>${T.back}</button> · ` : ""}${d.ctx}</div></div>` +
-    `<button class="x" aria-label="${T.ui.close}" title="${T.ui.close}" data-close>×</button></div>${profile(p)}<div class="dlg-body">${d.body}</div>` +
+    closeButton() + `</div>${profile(p)}<div class="dlg-body">${d.body}</div>` +
     `<div class="dlg-foot">${T.foot(mons.length)}</div>`;
   $("dlg").dataset.i = i;
   if (!$("dlg").open) $("dlg").showModal();
@@ -1073,8 +1063,8 @@ document.addEventListener("mouseover", e => {
   tt.innerHTML = rows("atk", d => eff(t, d), ["strong", 2], ["feeble", .5], ["none", 0]) +
     rows("def", a => eff(a, t), ["weak", 2], ["resist", .5], ["immune", 0]);
   tt.showPopover();
-  const r = c.getBoundingClientRect(), w = tt.offsetWidth, h = tt.offsetHeight;
-  tt.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px";
+  const r = c.getBoundingClientRect(), h = tt.offsetHeight;
+  within(tt, r.left);
   tt.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + "px";
 });
 $("rows").onclick = e => { const r = e.target.closest("[data-i]"); if (r) openDetail(+r.dataset.i, null); };
@@ -1094,7 +1084,7 @@ $("dlg").onclick = e => {
   if (m) openDetail(+dlg.dataset.i, +m.dataset.m);
 };
 
-// Team builders (Underground, Factory): the runs of teams.py (depth), played here on one cost table (export.py: team_builder).
+// Team builders (Underground, Factory): the runs of teams.py (depth), played here on one cost table (export.py: builder).
 // A key names a builder: a biome's id, or a Factory type. A team is a list of Pokémon indexes, ~i for i's non-shiny twin.
 const B = D.build, RUNS = 200, NONE = 65535;
 const builds = Object.fromEntries([...D.biomes, ...D.candy].map(m => [m.id || m.types[0], m]));
@@ -1176,8 +1166,8 @@ const starts = m => [[T.best, m.best || []], ...(m.teams || []).map((t, k) => [T
 function openBuild(key) {
   const m = builds[key], biome = !!B.biomes[key];
   state.build = key;
-  $("build").innerHTML = `<div class="dlg-head" style="--c:${TYPE_COLORS[m.types[0]]}"><div><h2>${T.build.title}${biome ? ` · ${esc(m.name)}` : ""} ${chips(m.types)}</h2><div class="muted" id="build-floor" aria-live="polite"></div></div>` +
-    `<button class="x" aria-label="${T.ui.close}" title="${T.ui.close}" data-close>×</button></div>` +
+  $("build").innerHTML = `<div class="dlg-head" style="--c:${typeColor(m.types[0])}"><div><h2>${T.build.title}${biome ? ` · ${esc(m.name)}` : ""} ${chips(m.types)}</h2><div class="muted" id="build-floor" aria-live="polite"></div></div>` +
+    closeButton() + `</div>` +
     `<div class="slots" id="slots" style="--n:${sizeOf(key)}"></div><div class="build-bar">${starts(m).map(([l], k) => `<button class="btn" data-start="${k}" title="${esc(T.build.startTip)}">${l}</button>`).join("")}<button class="btn" data-empty>${T.build.clear}</button>` +
     `<input type="search" class="search" id="build-q" placeholder="${T.build.search}" aria-label="${T.build.search}" autocomplete="off" spellcheck="false"></div>` +
     `<div class="build-head muted" id="build-head"></div><div class="picks" id="picks"></div><div class="dlg-foot">${T.build.note[biome ? "biomes" : "candy"]}</div>`;
@@ -1187,7 +1177,7 @@ function openBuild(key) {
 function setTeam(team) {
   const key = state.build, t = T.build, size = sizeOf(key), full = team.length === size, gone = away(key), l = lab(key);
   state.teams[slot(key)] = team;
-  try { localStorage.setItem(slot(key) + "-team", team.map(ref)); } catch {}
+  save(slot(key) + "-team", team.map(ref));
   // A twin is its shiny, weaker: only offered when the shiny is taken.
   const free = team => mons.map((_, i) => gone.has(i) || team.includes(i) ? ~i : i).filter(i => !gone.has(i) && joins(key, team, i));
   const solo = !team.length && !B.biomes[key], now = climb(l, team);
@@ -1268,13 +1258,13 @@ $("lang").onclick = e => {
   const b = e.target.closest("[data-v]");
   if (!b) return;
   state.lang = b.dataset.v;
-  try { localStorage.setItem("lang", state.lang); } catch {}
+  save("lang", state.lang);
   applyLang(); render();
 };
 $("theme").onclick = () => {
   const light = document.documentElement.dataset.theme !== "light";
   if (light) document.documentElement.dataset.theme = "light"; else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem("theme", light ? "light" : "dark"); } catch {}
+  save("theme", light ? "light" : "dark");
 };
 
 PHONE.onchange = render;

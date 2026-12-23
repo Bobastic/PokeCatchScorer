@@ -1,10 +1,6 @@
-"""Build data/pokemon.json, moves.json and biomes.json from PokeCatch's public game bundle.
+"""Build data/*.json from PokeCatch's public game bundle, which is parsed, never executed (notes/game-rules.md).
 
-Only static CDN files are downloaded (no account, no game API). The bundle is PARSED, never
-executed: data literals are read with a small JS-literal parser, and the game's rarity and
-learnset rules are ported below from the bundle's Game module. Names are the game's French ones.
-
-Run: uv run scrape.py [--bundle path/to/app.js]
+  uv run scrape.py [--bundle path/to/app.js]
 """
 
 import json
@@ -141,7 +137,7 @@ class Parser:
                     out.append(Ref(self.s[start:self.i]))
                 else:
                     out.append(Spread(self.arr()))
-                    self.skip_call()
+                    self.skip_expr()  # The generator call: `.map(...)`.
             else:
                 out.append(self.value())
             if not self.peek("]"):
@@ -152,43 +148,15 @@ class Parser:
     def skip_expr(self):
         """Skip to the next `,` or closing bracket at this nesting level (strings respected)."""
         depth = 0
-        while True:
-            c = self.s[self.i]
+        while (c := self.s[self.i]) not in ",)]}" or depth:
             if c in "\"'`":
-                q = c
                 self.i += 1
-                while self.s[self.i] != q:
-                    self.i += 2 if self.s[self.i] == "\\" else 1
-            elif c in "([{":
-                depth += 1
-            elif c in ")]}":
-                if depth == 0:
-                    return
-                depth -= 1
-            elif c == "," and depth == 0:
-                return
-            self.i += 1
-
-    def skip_call(self):
-        """Skip `.map(...)` / `.flatMap(...)` by bracket matching (strings respected)."""
-        self.eat(".")
-        while self.s[self.i] != "(":
-            self.i += 1
-        depth = 0
-        while True:
-            c = self.s[self.i]
-            if c in "\"'`":
-                q = c
-                self.i += 1
-                while self.s[self.i] != q:
+                while self.s[self.i] != c:
                     self.i += 2 if self.s[self.i] == "\\" else 1
             elif c in "([{":
                 depth += 1
             elif c in ")]}":
                 depth -= 1
-                if depth == 0:
-                    self.i += 1
-                    return
             self.i += 1
 
 
@@ -273,6 +241,15 @@ def read_evolutions(src: str) -> dict[int, list]:
     return evolutions
 
 
+def base_stats(stats: dict) -> dict:
+    return {"hp": stats["hp"], "attack": stats["atk"], "defense": stats["def"], "special_attack": stats["spa"],
+            "special_defense": stats["spd"], "speed": stats["spe"]}
+
+
+def ids_by_dex(pokemon: list[dict]) -> dict[int, str]:
+    return {p["dex"]: p["id"] for p in reversed(pokemon)}  # Reversed: the first record of a number wins.
+
+
 def build(src: str):
     dex_list = literal_after(src, "a.POKEDEX=")
     evolutions = read_evolutions(src)
@@ -299,7 +276,7 @@ def build(src: str):
     assert cfg["SHINY_STAT_BONUS"] == 0.1
     assert cfg["ELITE"]["CHROMA"]["ON"], "legendaries can no longer be caught shiny"
     assert (cfg["STATUS_MOVE_CHANCE"], cfg["STATUS_FX"]["DOT_TURNS"], cfg["BOSS_STATUS"]["HURT"],
-            cfg["BOSS_STATUS"]["DOT_TURNS"], cfg["ENEMY_HP_PER_ALLY"]) == (0.3, 5, 60, 4, 0.7),         "status rules changed: update scorer.py"
+            cfg["BOSS_STATUS"]["DOT_TURNS"], cfg["ENEMY_HP_PER_ALLY"]) == (0.3, 5, 60, 4, 0.7), "status rules changed: update scorer.py"
 
     # a.STATUS: move -> [status, chance %]; type immunities; chance caps (effectOf/capOf).
     status_at = module_at(src, "STATUS")
@@ -584,9 +561,7 @@ def build(src: str):
         out_pokemon.append({
             "id": p["key"], "name": p["name"], "dex": p["id"], "species": base_of.get(p["id"], p["id"]),
             "types": [x.capitalize() for x in p["types"]],
-            "base_stats": {"hp": p["stats"]["hp"], "attack": p["stats"]["atk"],
-                           "defense": p["stats"]["def"], "special_attack": p["stats"]["spa"],
-                           "special_defense": p["stats"]["spd"], "speed": p["stats"]["spe"]},
+            "base_stats": base_stats(p["stats"]),
             "rarity": rarity,
             "shiny_eligible": base_of.get(p["id"], p["id"]) != ARCEUS,  # World boss: no shiny catch.
             # Underground B(): ids within completed regions (so never forms), not
@@ -675,10 +650,7 @@ def build(src: str):
 
 
 def build_chapter(src: str, pokemon: list[dict]) -> dict:
-    """The last Unova chapter (Route 11 -> Giant Chasm, then its leader): expected opponents per
-    run between each two heals, everyone level 100. Ports the game's route nodes (wild and trainer counts), wild pools
-    (a.HABITATS, base weights) and stage rolls (Te/Se: STAGE_ODDS; wild Pokémon favour the base
-    stage and only evolve by level, trainers favour the last stage and evolve any way)."""
+    """The last Unova chapter: expected opponents per run between each two heals (notes/scoring.md, Giant Chasm tab)."""
     dex_list = {p["id"]: p for p in literal_after(src, "a.POKEDEX=")}
     evolutions = read_evolutions(src)
     types = {d: p["types"] for d, p in dex_list.items()} | {p["dex"]: [t.lower() for t in p["types"]] for p in pokemon}  # With forms.
@@ -694,7 +666,7 @@ def build_chapter(src: str, pokemon: list[dict]) -> dict:
     max_dex = next(r["dex"][1] for r in regions_of(src) if r["key"] == "unova")
     gym = next(s for s in steps if s["kind"] == "gym")
 
-    def stages(d: int, trainer: bool) -> dict[int, float]:  # Te() then Se(): 3 stages max.
+    def stages(d: int, trainer: bool) -> dict[int, float]:  # Game: Te() then Se(), at most 3 stages.
         chain = [d]
         while len(chain) < 3:
             e = next((e for e in evolutions.get(chain[-1], [])
@@ -747,14 +719,10 @@ def build_chapter(src: str, pokemon: list[dict]) -> dict:
             n = sum(s["tsize"]) / 2 if s.get("tsize") else size
             for sub in picks:
                 add(evolve(sub, True), s["trainers"] * n / len(picks))
-    by_dex = {}
-    for p in pokemon:
-        by_dex.setdefault(p["dex"], p["id"])
+    by_dex = ids_by_dex(pokemon)
     extra = [{"id": dex_list[d]["key"], "name": dex_list[d]["name"], "dex": d,
               "types": [t.capitalize() for t in dex_list[d]["types"]],
-              "base_stats": {"hp": dex_list[d]["stats"]["hp"], "attack": dex_list[d]["stats"]["atk"],
-                             "defense": dex_list[d]["stats"]["def"], "special_attack": dex_list[d]["stats"]["spa"],
-                             "special_defense": dex_list[d]["stats"]["spd"], "speed": dex_list[d]["stats"]["spe"]}}
+              "base_stats": base_stats(dex_list[d]["stats"])}
              for d in sorted({d for seg in segments for d in seg}) if d not in by_dex]  # No damaging move (Ditto): not in the roster.
     for e in extra:
         by_dex[e["dex"]] = e["id"]
@@ -771,9 +739,7 @@ def build_league(src: str, pokemon: list[dict]) -> list[dict]:
     assert (literal_after(src, ",GYM_HP_MULT:", cfg_at), literal_after(src, ",GYM_DAMAGE:", cfg_at),
             literal_after(src, ",GYM_TEAM_EXP:", cfg_at)) == (1.3, 1.3, 0.7), "gym rules changed: update scorer.py"
     regions = regions_of(src)
-    by_dex = {}
-    for p in pokemon:
-        by_dex.setdefault(p["dex"], p["id"])
+    by_dex = ids_by_dex(pokemon)
     out = []
     for m in re.finditer(r'\{name:"[^"]*",[^{}]*?league:!0,', src):  # CHAPTERS: parse each league chapter alone.
         try:

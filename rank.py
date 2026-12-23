@@ -8,10 +8,9 @@ Grades are normalized against the whole roster before filtering (see notes/scori
 
 import argparse
 import sys
-from pathlib import Path
 
 from data_loader import load_data
-from scorer import boss_scores, normalize_scores, tower_pool, tower_scores, tower_stat_mult, underground_scores
+from scorer import boss_scores, normalize_scores, pool_scores, tower_pool, tower_stat_mult, underground_pool
 
 
 def main() -> None:
@@ -26,7 +25,7 @@ def main() -> None:
     ap.add_argument("--floor", type=int, help="tower floor, for its opponents' rank-ups")
     args = ap.parse_args()
 
-    data = load_data(Path(__file__).parent / "data")
+    data = load_data()
     roster = list(data.pokemon)
     if args.mode == "boss":
         boss = next((p for p in data.bosses if p.id == args.target), None)
@@ -37,8 +36,8 @@ def main() -> None:
         special = ", ".join(f"{k} {m.name}" for k, m in (("counter", info.counter), ("burst", info.burst)) if m)
         title = f"{boss.name} {'/'.join(boss.types)}, elite 5 ({special or 'default moves'})"
     elif args.mode == "tower":
-        opponents, weights = tower_pool(roster)
-        scores = [tower_scores(c, opponents, weights, args.floor) for c in roster]
+        opponents, weights = tower_pool(roster, args.floor)
+        scores = [pool_scores(c, opponents, weights, with_speed=True) for c in roster]
         floor = f", floor {args.floor}: stats x{tower_stat_mult(args.floor):.2f}" if args.floor else ""
         title = f"Tower ({len(opponents)} possible opponents, weighted by theme frequency{floor})"
     else:
@@ -46,8 +45,9 @@ def main() -> None:
             raise SystemExit(f"unknown biome; choose from: {' '.join(data.biomes)}")
         biome = data.biomes[args.target]
         guards = data.guards.get(args.target, ())
-        scores = [underground_scores(c, biome, roster, guards) for c in roster]
-        title = (f"{args.target} {'/'.join(biome)} ({scores[0].opponents} wild opponents, "
+        opponents, weights = underground_pool(roster, biome, guards)
+        scores = [pool_scores(c, opponents, weights) for c in roster]
+        title = (f"{args.target} {'/'.join(biome)} ({len(opponents) - len(guards)} wild opponents, "
                  f"guards: {', '.join(g.name for g in guards) or 'none'})")
 
     grades = dict(zip((p.id for p in roster), normalize_scores(scores)))

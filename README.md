@@ -18,12 +18,14 @@ Needs [uv](https://docs.astral.sh/uv/).
 
 ```
 uv run scrape.py                                   # build data/ from the game's public bundle
-uv run teams.py                                    # underground and Candy Factory teams, before export.py
 uv run export.py                                   # docs/scores.js, then open docs/index.html in a browser
+uv run teams.py                                    # print the best underground and Candy Factory teams
 uv run rank.py boss mewtwo --rarity legendary      # best legendary against Mewtwo (ids: English slugs like rotom-heat)
 uv run rank.py biome dark --rarity uncommon        # best uncommon for the Obscurs biome
 uv run rank.py tower --floor 140 --rarity common   # tower floor 140 (opponents ranked up)
 uv run python -m unittest -v test_scorer
 ```
+
+The first `export.py` takes a few minutes; later ones only recompute what changed.
 
 How it works: [game rules](notes/game-rules.md) and [scoring models](notes/scoring.md).

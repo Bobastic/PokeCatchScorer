@@ -1,40 +1,57 @@
-# Rebuild the page from the game's current bundle. Run it from the Actions tab (phone: GitHub app).
-# Nothing is published unless every step passes: a failed run leaves the site as it was.
-# Run on another branch to try it without touching the site (Pages serves master's docs/).
+# Rebuild the page from the game's current bundle and deploy it: on every push to master, or from the Actions tab
+# (phone: GitHub app). A failed step deploys nothing. On another branch it builds without deploying.
 name: Update data
 on:
+  push:
+    branches: [master]
+    paths-ignore: ["**.md"]
   workflow_dispatch:
+    inputs:
+      allow_fewer:
+        description: "Publish even if there are fewer Pokémon, bosses… than on the live page"
+        type: boolean
 
 permissions:
-  contents: write
-  pages: write
+  contents: read
 
 concurrency: update
 
 jobs:
-  update:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v5
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # The version is counted from the commits.
+      - uses: astral-sh/setup-uv@v10.4.2  # No major tag to follow.
       - run: uv run scrape.py
       - run: uv run python -m unittest test_scorer
-      # Both skip themselves when nothing they read has changed.
-      - run: uv run teams.py
+      - uses: actions/cache@v6  # A cache can't be overwritten: save under a new name, restore the latest.
+        with:
+          path: .cache
+          key: results-${{ github.run_id }}
+          restore-keys: results-
       - run: uv run export.py
       - name: Smoke test the page
         run: |
           uv run --with playwright playwright install --with-deps chromium
-          uv run --with playwright python smoke.py
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/scores.js data/teams.json
-          if git diff --cached --quiet; then echo "No change"; exit 0; fi
-          git commit -m "data: update from the game bundle"
-          git push
-          if [ "$GITHUB_REF_NAME" = master ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true; fi
+          uv run --with playwright python smoke.py ${{ inputs.allow_fewer && '--allow-fewer' || '' }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+          retention-days: 90  # What "Undo last update" can go back to.
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

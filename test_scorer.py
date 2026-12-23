@@ -3,12 +3,13 @@
 import json
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from data_loader import level_100_stats, load_data
 from scorer import (DOT, MAX_ROUNDS, MEAN_ROLL, BossInfo, battle_hp, Move, Pokemon, Stats, best_damage, boss_scores, chapter_time, damage, default_counter,
                     effectiveness, eligible_underground, normalize_scores,
-                    rounds_to_ko, status_rates, tower_pool, tower_scores, underground_scores)
+                    pool_scores, rounds_to_ko, status_rates, tower_pool, underground_pool)
 from math import inf, sqrt
 
 
@@ -205,19 +206,20 @@ class ScoringTests(unittest.TestCase):
                             "common", True, underground=False)
         self.assertFalse(eligible_underground(unevolved, ("Rock",)))
         roster.append(unevolved)
-        score = underground_scores(candidate, ("Fire", "Rock"), roster)
-        self.assertEqual(score.opponents, 2)
+        pool, weights = underground_pool(roster, ("Fire", "Rock"))
+        self.assertEqual(pool, [dual, solo])
+        score = pool_scores(candidate, pool, weights)
         self.assertIsNone(score.speed)
         self.assertAlmostEqual(score.offense, 1 / sqrt(
             hits_to_ko(candidate, dual) * hits_to_ko(candidate, solo)))  # Geometric mean.
         flyer = pokemon("Flyer", ("Flying",), (FLYING,))  # Immune to the only move.
-        self.assertAlmostEqual(underground_scores(candidate, ("Flying",), [flyer]).offense, 1 / MAX_ROUNDS)
+        self.assertAlmostEqual(pool_scores(candidate, *underground_pool([flyer], ("Flying",))).offense, 1 / MAX_ROUNDS)
         mean_incoming = MEAN_ROLL * sqrt(best_damage(dual, candidate, attacker_candidate=False)
                              * best_damage(solo, candidate, attacker_candidate=False))
         self.assertAlmostEqual(score.defense,
                                candidate.combat_stats().hp / mean_incoming)
         with self.assertRaises(ValueError):
-            underground_scores(candidate, ("Dragon",), roster)
+            pool_scores(candidate, *underground_pool(roster, ("Dragon",)))
 
     def test_boss_offense_is_a_share_of_boss_hp_and_defense_rewards_own_hp(self):
         attacker = pokemon("Attacker", ("Rock",), (ROCK,))
@@ -248,11 +250,10 @@ class ScoringTests(unittest.TestCase):
         candidate = pokemon("Fast", ("Water",), (ELECTRIC,), speed=120)
         slower = pokemon("Slower", ("Water",), (ELECTRIC,), speed=80)
         tied = pokemon("Tied", ("Water",), (ELECTRIC,), speed=132)
-        scores = tower_scores(candidate, [slower, tied], [0.75, 0.25])
+        scores = pool_scores(candidate, [slower, tied], [0.75, 0.25], with_speed=True)
         self.assertAlmostEqual(scores.offense, 1 / (
             0.75 * hits_to_ko(candidate, slower) + 0.25 * hits_to_ko(candidate, tied)))
         self.assertAlmostEqual(scores.speed, 0.75 + 0.25 * 0.5)
-        self.assertEqual(scores.opponents, 2)
 
     def test_tower_pool_weights_follow_type_pairs_and_boss_floors(self):
         water = pokemon("Water", ("Water",), (ELECTRIC,))
@@ -332,8 +333,9 @@ class ScoringTests(unittest.TestCase):
         guard = pokemon("Guard", ("Rock",), (ROCK,))
         doubled = Pokemon("big", "Big", guard.types, guard.stats.scaled(2), guard.moves,
                           "common", True)
-        score = underground_scores(candidate, ("Rock",), [wild], (guard,))
-        self.assertEqual(score.opponents, 1)
+        pool, weights = underground_pool([wild], ("Rock",), (guard,))
+        self.assertEqual([p.stats for p in pool], [wild.stats, doubled.stats])
+        score = pool_scores(candidate, pool, weights)
         self.assertAlmostEqual(score.offense, 1 / (
             hits_to_ko(candidate, wild) ** (10 / 11) * hits_to_ko(candidate, doubled) ** (1 / 11)))
         incoming = (best_damage(wild, candidate, attacker_candidate=False) ** (10 / 11)
@@ -352,17 +354,53 @@ class ScoringTests(unittest.TestCase):
         self.assertEqual(list(value["e"][1]), [["heat", "H"]])
 
 
-class FingerprintTests(unittest.TestCase):
-    def test_changes_with_content_not_line_endings(self):
-        from data_loader import fingerprint
+class CacheTests(unittest.TestCase):
+    def reach(self, source: str) -> tuple[str, ...]:
+        """What f reaches in a module with this source."""
+        import cache
         with tempfile.TemporaryDirectory() as d:
-            file = Path(d) / "a.json"
-            keys = []
-            for content in (b"1\n2\n", b"1\r\n2\r\n", b"1\n3\n"):
-                file.write_bytes(content)
-                keys.append(fingerprint(file))
-        self.assertEqual(keys[0], keys[1])
-        self.assertNotEqual(keys[0], keys[2])
+            file = Path(d) / "module.py"
+            file.write_text(source, encoding="utf-8")
+            scope = {"__name__": "module"}
+            exec(compile(source, str(file), "exec"), scope)
+            return cache.reach(scope["f"])
+
+    def test_key_follows_the_code_a_function_reaches(self):
+        source = "K = 2\nclass P:\n    def hp(self):\n        return K\ndef g(p):\n    return p.hp()\ndef f(p):\n    return g(p)\ndef other():\n    return 1\n"
+        key = self.reach(source)
+        self.assertEqual(key, self.reach(source.replace("def f(p):\n", "def f(p):\n    \"\"\"Doc.\"\"\"  # Why.\n")))
+        self.assertEqual(key, self.reach(source.replace("return 1", "return 2")))  # f never calls other().
+        self.assertNotEqual(key, self.reach(source.replace("K = 2", "K = 3")))  # Through g, then a method.
+
+    def test_each_computes_only_what_is_missing(self):
+        import cache
+        calls = []
+
+        class Workers:
+            def map(self, f, items, chunksize):
+                calls.append(list(items))
+                return map(f, calls[-1])
+
+        with tempfile.TemporaryDirectory() as d, patch.object(cache, "ROOT", Path(d)), patch.object(cache, "workers", Workers):
+            cache._db.cache_clear()
+            try:
+                for items, base in (([1, 2], 10), ([2, 3], 10), ([2], 11)):
+                    self.assertEqual(cache.each(add, items, base=base), [x + base for x in items])
+            finally:
+                cache._db().close()
+                cache._db.cache_clear()
+        self.assertEqual(calls, [[1, 2], [3], [2]])
+
+
+def add(x, base):
+    return x + base
+
+
+class VersionTests(unittest.TestCase):
+    def test_bump_follows_the_commit_prefixes(self):
+        from export import bump
+        self.assertEqual(bump("1.0.0", []), "1.0.0")
+        self.assertEqual(bump("1.0.0", ["fix: a", "feat: b", "chore: c", "style: d", "fix(page): e", "features"]), "1.1.2")
 
 
 class TeamRunTests(unittest.TestCase):

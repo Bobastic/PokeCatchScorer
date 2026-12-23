@@ -1,18 +1,18 @@
-"""Pre-publish check for a fresh docs/scores.js (CI runs it before committing):
-the roster, bosses, mega raids, biomes, factory types and league didn't shrink against git HEAD, and the page renders
-every tab, boss region and language without a JavaScript error.
+"""Pre-publish check for a fresh docs/scores.js (CI runs it before deploying): nothing shrank against the live page,
+and the page renders every tab, boss region and language without a JavaScript error.
 
-  uv run --with playwright python smoke.py   # once: uv run --with playwright playwright install chromium
+  uv run --with playwright python smoke.py [--allow-fewer]   # once: uv run --with playwright playwright install chromium
 """
 
 import json
-import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
 PAGE = Path(__file__).parent / "docs" / "index.html"
+LIVE = "https://bobastic.github.io/PokeCatchScorer/scores.js"
 
 
 def scores(js: str) -> dict:
@@ -21,11 +21,11 @@ def scores(js: str) -> dict:
 
 def main():
     new = scores((PAGE.parent / "scores.js").read_text(encoding="utf-8"))
-    old = scores(subprocess.run(["git", "show", "HEAD:docs/scores.js"], capture_output=True, text=True,
-                                encoding="utf-8", check=True).stdout)
+    with urllib.request.urlopen(LIVE, timeout=60) as response:
+        old = scores(response.read().decode("utf-8"))
     for key in ("pokemon", "bosses", "raids", "biomes", "candy", "league"):
         print(f"{key}: {len(old.get(key, []))} -> {len(new[key])}")
-        assert len(new[key]) >= len(old.get(key, [])), f"fewer {key} than the published page: bundle changed?"
+        assert len(new[key]) >= len(old.get(key, [])) or "--allow-fewer" in sys.argv, f"fewer {key} than the live page: bundle changed?"
 
     errors = []
     with sync_playwright() as p:

@@ -1,29 +1,31 @@
-# Put back the page's previous data if the last "Update data" run published something wrong.
-name: Undo last data update
+# Put back the page as it was before the last "Update data" run. The next update publishes over it.
+name: Undo last update
 on:
   workflow_dispatch:
-
-permissions:
-  contents: write
-  pages: write
 
 concurrency: update
 
 jobs:
   undo:
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 2
       - env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          if [ "$(git log -1 --format=%s)" != "data: update from the game bundle" ]; then
-            echo "::error::The last commit isn't a data update: nothing undone."; exit 1
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git revert --no-edit HEAD
-          git push
-          if [ "$GITHUB_REF_NAME" = master ]; then gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || true; fi
+          run=$(gh run list --workflow update.yml --branch master --status success --limit 2 --json databaseId --jq '.[1].databaseId // empty')
+          if [ -z "$run" ]; then echo "::error::No earlier update to go back to."; exit 1; fi
+          gh run download "$run" --name github-pages
+      - uses: actions/upload-artifact@v7
+        with:
+          name: github-pages
+          path: artifact.tar
+      - id: deploy
+        uses: actions/deploy-pages@v5

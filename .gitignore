@@ -9,6 +9,7 @@ wheels/
 # Virtual environments
 .venv
 
-# Scraped game data (regenerate with: uv run scrape.py). The teams are kept: slow to search, reused while their inputs match.
-data/*
-!data/teams.json
+# Scraped by scrape.py, computed by export.py: rebuilt here or by CI, never committed.
+data/
+.cache/
+docs/scores.js
